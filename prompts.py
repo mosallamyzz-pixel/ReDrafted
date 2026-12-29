@@ -54,7 +54,7 @@ NUMBERED = """- Each line starts with its number and "|". Pasted material (an em
 
 EXACT = re.compile(r'''```.*?```|`[^`\n]+`|(?:https?://|www\.)\S+|(?<!\S)[/@][A-Za-z][\w:./\\-]+|\b[A-Za-z]:\\[^\s"'|]+|\b[\w-]+\.(?:py|js|ts|json|xlsx?|csv|docx?|pdf|md|html?|css|ps1|bat|txt|db|sql|png|jpe?g|pptx?|yml|log|exe)\b|\b\w+_\w+\b|\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b''', re.S)
 QUOTED = re.compile(r'"([^"\n]{2,80})"|“([^”\n]{2,80})”')
-NO = re.compile(r"\b(?:non|no|not|quiet\w*|exclud\w+|never|without|none|nothing|avoid|skip|stop|leave|except|instead|rather|\w+n['’]?t|cannot|unable|fails?|failed)\b|(?<!\w)(?:لا|ما|مو|مش|ليس|ليست|لم|لن|بدون|دون|غير|عدم|محد|ماحد)(?!\w)", re.I)
+NO = re.compile(r"\b(?:non|no|not|quiet\w*|exclud\w+|never|without|none|nothing|avoid|skip|stop|leave|except|instead|rather|\w+n['’]t|(?:do|does|did|is|are|was|were|wo|ca|could|should|would|has|have|had|must|need)nt|cannot|unable|fails?|failed)\b|(?<!\w)(?:لا|ما|مو|مش|ليس|ليست|لم|لن|بدون|دون|غير|عدم|محد|ماحد)(?!\w)", re.I)
 SRC_NO = re.compile(r"\b(?:no|not|never|without|dont|doesnt|didnt|isnt|arent|wont|cant|shouldnt|wasnt|\w+n['’]t|cannot)\b|(?<!\w)(?:لا|مو|مش|ليس|لم|لن|بدون|محد|ماحد)(?!\w)", re.I)
 ONLY = re.compile(r"\b(?:only|just|solely|nothing else|limit\w*|exclusively)\b|فقط|بس", re.I)
 DOUBT = re.compile(r"\b(?:maybe|perhaps|i think|im thinking|not sure|thinking|possibly|might|probably|i guess|i believe|may|could)\b|ممكن|يمكن|أعتقد|اعتقد|احتمال|ربما", re.I)

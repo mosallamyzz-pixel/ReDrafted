@@ -9,7 +9,7 @@ with open(os.path.join(ROOT, 'update.py'), encoding='utf-8') as f:
     VERSION = re.search(r"^VERSION = '([\d.]+)'", f.read(), re.M)[1]
 SITE, NAME = sysconfig.get_paths()['purelib'], 'ReDrafted'
 CSC = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-APP = ['app.py', 'engine.py', 'fill.py', 'keyfile.py', 'prompts.py', 'uia.py', 'update.py', 'win.py', 'ui']
+APP = ['app.py', 'engine.py', 'fill.py', 'keyfile.py', 'prompts.py', 'translate.py', 'uia.py', 'update.py', 'win.py', 'words.py', 'ui']
 LIBS = ['webview', 'clr_loader', 'pythonnet', 'cffi', 'pycparser', 'proxy_tools', 'clr.py', 'bottle.py', 'typing_extensions.py', '_cffi_backend.cp312-win_amd64.pyd']
 PYD = ['_asyncio', '_bz2', '_ctypes', '_decimal', '_elementtree', '_hashlib', '_lzma', '_multiprocessing', '_overlapped', '_queue', '_socket', '_ssl', '_uuid', '_wmi', '_zoneinfo', 'pyexpat', 'select', 'unicodedata']
 DLL = ['libcrypto-3.dll', 'libssl-3.dll', 'libffi-8.dll']
@@ -94,6 +94,14 @@ def private(folder):
     return found, len(names)
 
 
+def with_arabic(source):
+    """The setup window gets its Arabic from the table the app uses."""
+    sys.path.insert(0, ROOT)
+    import words
+    texts = {json.loads(f'"{x}"') for x in re.findall(r'(?:\bT|new Stop)\("((?:[^"\\]|\\.)*)"', source)}
+    return source.replace('/*@WORDS@*/', ', '.join('{ %s, %s }' % (json.dumps(x, ensure_ascii=False), json.dumps(words.AR[x], ensure_ascii=False)) for x in sorted(texts)))
+
+
 def compile_(out, source, *more):
     r = subprocess.run([CSC, '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/out:' + out, '/win32icon:' + os.path.join(ROOT, 'ui', 'mark.ico'), '/win32manifest:' + os.path.join(HERE, 'setup.manifest'),
                         '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', *more, source], capture_output=True, text=True)
@@ -107,7 +115,7 @@ def main():
         folder, source, payload = os.path.join(tmp, 'files'), os.path.join(tmp, 'setup.cs'), os.path.join(tmp, 'payload.zip')
         stage(folder)
         with open(os.path.join(HERE, 'setup.cs'), encoding='utf-8') as f, open(source, 'w', encoding='utf-8') as g:
-            g.write(f.read().replace('@VERSION@', VERSION))
+            g.write(with_arabic(f.read().replace('@VERSION@', VERSION)))
         compile_(os.path.join(folder, f'Remove {NAME}.exe'), source, '/define:REMOVE')
         said = starts(folder, tmp)
         if said != 'ok':

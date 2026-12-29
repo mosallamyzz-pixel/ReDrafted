@@ -2,6 +2,7 @@
 import re
 
 from engine import Problem, alike, arabic_share, fold, plain
+from words import say
 
 BOXES = [('names', 'NAMES'), ('style', 'HOW I WRITE'), ('people', 'WHO I WRITE TO'), ('languages', 'LANGUAGES'), ('prompts', 'WRITING TO AI')]
 ROOM = dict(names=1200, style=800, people=800, languages=400, prompts=600)      # characters: every note goes along with a rewrite
@@ -39,10 +40,10 @@ BULLET = re.compile(r'^\s*(?:[-*•‣◦·–]|\d+[.)])(?:\s+|$)')
 NOTHING = re.compile(r"(?:none|n/?a|nil|empty|unknown|nothing(?: (?:known|saved|yet|here|to add))*|not (?:known|available|applicable|specified)|no (?:information|data|details)\b.*|i (?:do not|don['’]t) (?:know|have)\b.*|لا يوجد|لا شيء|غير معروف)", re.I)
 
 MONEY = r'(?:sar|usd|eur|gbp|aed|egp|sr|[$€£]|ريال|دولار)'
-PRIVATE = [(re.compile(rf'{MONEY}\s?\d|\d[\d,.]*\s?(?:k|m|million)?\s?{MONEY}(?!\w)', re.I), 'It has an amount in it.'),
-           (re.compile(r'[\w.+-]+@[\w-]+\.\w|(?:\d[\s().-]{0,2}){8,}'), 'It has an address or a number in it.'),
+PRIVATE = [(re.compile(rf'{MONEY}\s?\d|\d[\d,.]*\s?(?:k|m|million)?\s?{MONEY}(?!\w)', re.I), say('It has an amount in it.')),
+           (re.compile(r'[\w.+-]+@[\w-]+\.\w|(?:\d[\s().-]{0,2}){8,}'), say('It has an address or a number in it.')),
            (re.compile(r'\b(?:salar(?:y|ies)|payroll|wages?|bonus(?:es)?|passwords?|passcodes?|iban|contracts?|lawsuits?|diagnos\w+|medical|medications?|illness|therapy|pregnan\w+|religio\w+|wife|husband|daughters?|sons?|kids?|children|divorced?)\b'
-                       r'|راتب|رواتب|كلمة المرور|كلمة السر|الرقم السري|زوجت|مرض', re.I), 'It may be private.')]
+                       r'|راتب|رواتب|كلمة المرور|كلمة السر|الرقم السري|زوجت|مرض', re.I), say('It may be private.'))]
 
 
 def tidy(line):
@@ -71,12 +72,12 @@ def read(answer):
     """The lines of an answer, by box. Copied from a page, it can arrive without its bullets, with bold headings, or with chat around it."""
     text = plain(answer or '')[:200_000].strip()
     if not text:
-        raise Problem('Nothing is copied yet. Copy the answer of your AI first, then press Paste.')
+        raise Problem(say('Nothing is copied yet. Copy the answer of your AI first, then press Paste.'))
     head, asked = 'REDRAFTED MEMORY', text.startswith(OPENING[:40])
     if text.upper().count(head) > 1:                     # the whole chat was copied: the last one is the answer
         text = text[text.upper().rindex(head):]
     elif asked:
-        raise Problem('This is still the prompt. Paste it into your AI, copy its answer, then press Paste.')
+        raise Problem(say('This is still the prompt. Paste it into your AI, copy its answer, then press Paste.'))
     found, box, fenced = {}, None, False
     for line in text.split('\n'):
         h = HEADING.match(line)
@@ -89,7 +90,7 @@ def read(answer):
         if box and line.strip() and not line.strip().startswith('```'):
             found[box].append(line)
     if len(found) < (1 if head in text.upper() else 2):
-        raise Problem('This does not look like the answer. Copy all of it, from REDRAFTED MEMORY to END, then press Paste.')
+        raise Problem(say('This does not look like the answer. Copy all of it, from REDRAFTED MEMORY to END, then press Paste.'))
     out = {}
     for box, _ in BOXES:
         lines = found.get(box, [])
@@ -99,7 +100,7 @@ def read(answer):
             lines = [x for l in lines for x in names(l)]
         out[box] = [l for l in lines if l and not NOTHING.fullmatch(l.strip(' .()')) and not re.fullmatch(r'\(.*\)', l) and 'redrafted' not in l.lower()]
     if not any(out.values()):
-        raise Problem('Your AI knows nothing about how you write yet. Try one you have used for longer, or write your notes yourself.')
+        raise Problem(say('Your AI knows nothing about how you write yet. Try one you have used for longer, or write your notes yourself.'))
     return out
 
 
@@ -122,8 +123,8 @@ def offer(found, notes):
                 continue
             known.update(sides)
             count += 1
-            why = next((w for r, w in PRIVATE if r.search(line)), '') or ('It is long.' if len(line) > (LONG_NAME if box == 'names' else LONG) else
-                                                                       'This box is nearly full.' if used + len(line) + 1 > ROOM[box] else '')
+            why = next((w for r, w in PRIVATE if r.search(line)), '') or (say('It is long.') if len(line) > (LONG_NAME if box == 'names' else LONG) else
+                                                                       say('This box is nearly full.') if used + len(line) + 1 > ROOM[box] else '')
             used += 0 if why else len(line) + 1
             out.append(dict(box=box, text=line, why=why))
     return out

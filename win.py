@@ -2,6 +2,8 @@
 import ctypes, os, time
 from ctypes import wintypes as w
 
+from words import say
+
 u, k32 = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
 shell, dwm = ctypes.WinDLL('shell32', use_last_error=True), ctypes.WinDLL('dwmapi')
 LRESULT, PTR = ctypes.c_ssize_t, ctypes.c_size_t
@@ -17,13 +19,13 @@ def shortcut(name):
     *held, key = name.split('+')
     flags = [dict(Alt=1, Ctrl=2, Shift=4).get(h) for h in held]
     if key not in KEYS or None in flags or len(set(flags)) < len(flags):
-        raise ValueError('Use Ctrl, Alt or Shift with a letter, a number or Space. F1 to F12 also work.')
+        raise ValueError(say('Use Ctrl, Alt or Shift with a letter, a number or Space. F1 to F12 also work.'))
     if name == 'Alt+F4':
-        raise ValueError('Alt+F4 closes programs. Choose another one.')
+        raise ValueError(say('Alt+F4 closes programs. Choose another one.'))
     if key == 'Space' and not {1, 2} & set(flags):
-        raise ValueError('Hold Ctrl or Alt with Space.')
+        raise ValueError(say('Hold Ctrl or Alt with Space.'))
     if len(key) == 1 and (len(flags) < 2 or not {1, 2} & set(flags)):
-        raise ValueError('With a letter or a number, hold two of Ctrl, Alt and Shift. One alone belongs to other programs.')
+        raise ValueError(say('With a letter or a number, hold two of Ctrl, Alt and Shift. One alone belongs to other programs.'))
     return sum(flags), KEYS[key]
 
 

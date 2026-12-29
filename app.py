@@ -10,18 +10,21 @@ import webview
 import engine
 import fill
 import keyfile
+import translate
 import update
 import win
+import words
 from engine import HERE, HINTS, STATE, BY_ID, CUSTOM, OPTIONS, PROVIDERS, WRITE, Gemini, Memory, NoKey, Problem, Writer, arabic_share, mine, plain
 from uia import UIA
 from win import CTRL, Clipboard, ClipboardBusy, u
+from words import Text, known, say, shown
 
 NAME, CLASS, BORN = 'ReDrafted', 'ReDrafted', time.time()
 TASK = mine and mine.TASK                                # without a task it starts at sign-in and restarts itself
 GET_KEY = dict(gemini='https://aistudio.google.com/apikey', groq='https://console.groq.com/keys', openrouter='https://openrouter.ai/settings/keys')
 # What the page offers next to a key that is out, and where that leads.
-FIX = {('gemini', 'cap'): ('Raise cap', 'https://aistudio.google.com/spend'), ('groq', 'cap'): ('Billing', 'https://console.groq.com/settings/billing'),
-       ('openrouter', 'cap'): ('Add credit', 'https://openrouter.ai/settings/credits'), ('openrouter', 'privacy'): ('Allow', 'https://openrouter.ai/settings/privacy')}
+FIX = {('gemini', 'cap'): (say('Raise cap'), 'https://aistudio.google.com/spend'), ('groq', 'cap'): (say('Billing'), 'https://console.groq.com/settings/billing'),
+       ('openrouter', 'cap'): (say('Add credit'), 'https://openrouter.ai/settings/credits'), ('openrouter', 'privacy'): (say('Allow'), 'https://openrouter.ai/settings/privacy')}
 STOP = os.path.join(STATE, 'STOP')
 WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420, update=420, fill=420)
 # Here Ctrl+C may stop a program and a pasted line may run as a command: read what is selected, never press a key.
@@ -33,7 +36,7 @@ AI_PAGE = re.compile(r'\b(?:Claude|ChatGPT|Gemini|Copilot|Perplexity|DeepSeek|Gr
 log = logging.getLogger('rewrite')
 
 
-SHORT = dict(refused='Refused, needs a new key', cap='Spending cap reached', day="Today's limit used up", privacy='Free models not allowed yet')
+SHORT = dict(refused=say('Refused, needs a new key'), cap=say('Spending cap reached'), day=say("Today's limit used up"), privacy=say('Free models not allowed yet'))
 
 
 def is_ai(exe, title):
@@ -46,7 +49,7 @@ def start_over():
     if not TASK and tries <= 3:
         subprocess.Popen([sys.executable, os.path.abspath(__file__)], env={**os.environ, 'REWRITE_TRY': str(tries)}, creationflags=0x08000000)
     elif not TASK:
-        u.MessageBoxW(None, f'{NAME} cannot start on this PC.\n\nThe reason is in {os.path.join(STATE, "rewrite.log")}', NAME, 0x30)
+        u.MessageBoxW(None, shown(say('ReDrafted cannot start on this PC.\n\nThe reason is in {path}', path=os.path.join(STATE, 'rewrite.log'))), NAME, 0x30 | (0x180000 if words.lang in words.RTL else 0))
     os._exit(3)
 
 
@@ -80,7 +83,7 @@ def html_table(s):
 class Api:
     """What the page may ask for. pywebview shows every public name here to the page, and nothing else."""
     def __init__(self, app): self._app = app
-    def pick(self, option, change): self._app.jobs.put((self._app.pick, self._app.turn, str(option), str(change)))
+    def pick(self, option, change, other=False): self._app.jobs.put((self._app.pick, self._app.turn, str(option), str(change), bool(other)))
     def follow(self, request): self._app.jobs.put((self._app.follow, self._app.turn, str(request)))
     def insert(self): self._app.jobs.put((self._app.insert, self._app.turn))
     def copy(self): return self._app.copy()
@@ -102,6 +105,7 @@ class Api:
     def paste_key(self): return keyfile.clean(self._app.clip.text())
     def update(self): self._app.jobs.put((self._app.update, self._app.turn))
     def get_update(self): os.startfile(update.PAGE)
+    def set_language(self, name): self._app.jobs.put((self._app.set_language, str(name)))
     def open_start(self): self._app.jobs.put((self._app.open_start,))
     def set_shortcut(self, name): self._app.jobs.put((self._app.set_shortcut, self._app.turn, str(name)))
     def save_key(self, key): self._app.jobs.put((self._app.save_key, self._app.turn, str(key)))
@@ -120,7 +124,10 @@ class App:
         self.editable, self.option, self.turns = False, None, []
         self.beat = self.job = 0
         self.news, self.updating = None, False           # a newer version, as update.read() gives it
+        self.first = False                               # the page for the shortcut is the one after the first key
+        self.into = ''                                   # the language the answer must be in: 'en', 'ar', or '' for that of the text
         self.offered = []                                # the lines from the user's own AI that are on the page now
+        words.use(self.memory.data['lang'])
         self.combo = self.memory.data['shortcut']
         try:
             self.keys = win.shortcut(self.combo)
@@ -131,7 +138,7 @@ class App:
     # ---- the window
 
     def js(self, name, *args):
-        return self.window.evaluate_js(f"{name}({', '.join(json.dumps(a) for a in args)})")
+        return self.window.evaluate_js(f"{name}({', '.join(json.dumps(shown(a)) for a in args)})")
 
     def show(self, view, data, near_pointer=False, quiet=False):
         """quiet: by the clock, and the keyboard stays where it is."""
@@ -194,7 +201,7 @@ class App:
         except OSError as e:
             log.info('%s does not describe its text: %s', exe, e)
         if password:
-            status = 'This is a password box, so nothing is read here.'
+            status = say('This is a password box, so nothing is read here.')
             self.element = None                          # nor anything around it
         elif exe in HANDS_OFF:
             self.text = self.seen
@@ -208,9 +215,10 @@ class App:
             self.editable = not self.read_only(sel)
         empty = not self.text.strip()
         if sel and self.editable and not empty and not status and self.varies(sel):
-            status = 'Bold, italic or underline in it will be lost.'
-        self.show('popup', dict(empty=empty, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
-                                options=[dict(id=o['id'], name=o['name'], hint=o.get('hint', ''), window=bool(o.get('window'))) for o in OPTIONS]), near_pointer=True)
+            status = say('Bold, italic or underline in it will be lost.')
+        into = translate.other(self.text)
+        self.show('popup', dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
+                                options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window'))) for o in OPTIONS]), near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
         threading.Thread(target=self.connect, args=(self.writer.ai,), daemon=True).start()
 
@@ -248,7 +256,7 @@ class App:
 
     # ---- doing what was picked (work thread)
 
-    def pick(self, turn, option, change):
+    def pick(self, turn, option, change, other=False):
         if turn != self.turn or self.thinking:
             return
         self.option = {'custom': CUSTOM, 'write': WRITE}.get(option) or BY_ID[option]
@@ -256,7 +264,8 @@ class App:
             self.text_in, change = change, ''
         else:
             self.text_in = self.text
-        doing, text, exe, element = self.option, self.text_in, self.exe, self.element if self.memory.data['around'] else None
+        self.into = translate.other(self.text) if self.option.get('into') or other and self.option is not WRITE and not self.option.get('prompt') else ''
+        doing, into, text, exe, element = self.option, self.into, self.text_in, self.exe, self.element if self.memory.data['around'] else None
 
         def ask(writer):
             around = ''
@@ -265,7 +274,7 @@ class App:
                     around = self.uia.around(element)
                 except OSError as e:
                     log.info('could not read around the text: %s', e)
-            return writer.run(doing, text, exe, around, change)
+            return writer.run(doing, text, exe, around, change, into)
         self.think(ask, self.picked)
 
     def think(self, ask, then):
@@ -282,7 +291,7 @@ class App:
                 trouble, refused = str(e), isinstance(e, NoKey)
             except Exception:
                 log.exception('rewriting')
-                trouble = 'Something went wrong, so your text was left as it is. Try again.'
+                trouble = say('Something went wrong, so your text was left as it is. Try again.')
             self.jobs.put((self.answered, turn, out, trouble, refused, then, time.time() - began))
         threading.Thread(target=run, daemon=True).start()
 
@@ -303,9 +312,9 @@ class App:
                 self.close()
                 if self.paste(out):
                     return self.remember(out)
-                return self.result(out, 'The selected text changed, so nothing was replaced.')
+                return self.result(out, say('The selected text changed, so nothing was replaced.'))
             self.remember(out)
-            return self.result(out, "This text can't be edited here, so nothing was replaced.")
+            return self.result(out, say("This text can't be edited here, so nothing was replaced."))
         if self.option is WRITE:
             self.remember(out)
         self.result(out)
@@ -316,7 +325,7 @@ class App:
 
     def result(self, out, note=''):
         self.turns = [*self.turns, out] if self.view == 'result' else [out]
-        title = {'custom': 'Changed text', 'write': 'New text'}.get(self.option['id'], self.option['name'])
+        title = {'custom': say('Changed text'), 'write': say('New text')}.get(self.option['id'], self.option['name'])
         self.show('result', dict(title=title, note=note, text=out, rtl=arabic_share(out) > 0.5,
                                  insert=self.editable and not note, replaces=bool(self.text.strip())))
 
@@ -328,7 +337,7 @@ class App:
 
         def then(out):
             self.result(out)
-        self.think(lambda writer: writer.follow_up(self.option, self.text_in, turns, self.exe), then)
+        self.think(lambda writer: writer.follow_up(self.option, self.text_in, turns, self.exe, self.into), then)
 
     def copy(self):
         return self.view == 'result' and self.put(self.turns[-1 if len(self.turns) % 2 else -2], private=False)
@@ -346,7 +355,7 @@ class App:
         out = self.turns[-1 if len(self.turns) % 2 else -2]
         self.close()
         if not self.paste(out):
-            self.result(out, 'The place it came from changed. Use Copy, then paste it where you want it.')
+            self.result(out, say('The place it came from changed. Use Copy, then paste it where you want it.'))
 
     def paste(self, new):
         """Replace the selected text, keeping the blank space around it, then give the clipboard back. False: nothing was touched."""
@@ -398,8 +407,8 @@ class App:
 
     def key_trouble(self):
         """For the popup: which key is out, or ''."""
-        out = [f'Key {i}: ' + SHORT[s['kind']].lower() for i, s in enumerate(self.writer.ai.states(), 1) if s['kind'] in SHORT]
-        return out[0] if len(out) == 1 else f'{len(out)} keys need a look' if out else ''
+        out = [say('Key {n}: {what}', n=i, what=Text(SHORT[s['kind']].lower(), SHORT[s['kind']].ar)) for i, s in enumerate(self.writer.ai.states(), 1) if s['kind'] in SHORT]
+        return out[0] if len(out) == 1 else say('{n} keys need a look', n=len(out)) if out else ''
 
     def open_key(self, note='', good=False):
         self.turn += 1
@@ -412,7 +421,7 @@ class App:
     def key_rows(self):
         ai = self.writer.ai
         return [dict(tail=s['tail'], name=PROVIDERS[s['who']]['name'], fix=FIX.get((s['who'], s['kind']), ('',))[0], bad=s['kind'] in SHORT,
-                     text=SHORT.get(s['kind']) or ('Checking…' if key in self.checking else 'In use' if s['kind'] == 'use' else 'Ready to step in')) for key, s in zip(ai.keys, ai.states())]
+                     text=SHORT.get(s['kind']) or (say('Checking…') if key in self.checking else say('In use') if s['kind'] == 'use' else say('Ready to step in'))) for key, s in zip(ai.keys, ai.states())]
 
     def fix_key(self, tail):
         for s in self.writer.ai.states():
@@ -429,24 +438,24 @@ class App:
         keys = [k for k in ai.keys if k[-4:] != tail]
         if turn == self.turn and self.view == 'key' and not self.thinking and keys and len(keys) == len(ai.keys) - 1:
             ai.save_keys(keys)
-            self.open_key('Removed from this PC.', good=True)
+            self.open_key(say('Removed from this PC.'), good=True)
 
     def warn(self, text):
         """A Windows notification: a key is out and another one took over. A click on it opens the page for the keys."""
         n = win.NOTIFYICON(size=ctypes.sizeof(win.NOTIFYICON), hwnd=self.hwnd, id=1, flags=0x10, iflags=2)
-        n.title, n.info = 'A key needs a look', text[:255]
+        n.title, n.info = shown(say('A key needs a look')), shown(text)[:255]
         win.shell.Shell_NotifyIconW(1, ctypes.byref(n))
 
     def save_key(self, turn, key):
         if turn != self.turn or self.thinking or self.view != 'key':
             return
-        key, self.option = keyfile.clean(key), dict(id='key', name='New key')
+        key, self.option = keyfile.clean(key), dict(id='key', name=say('New key'))
 
         def check(_):
             if not key:
-                raise Problem('That does not look like a key. A key is one long line of letters and numbers, without spaces.')
+                raise Problem(say('That does not look like a key. A key is one long line of letters and numbers, without spaces.'))
             if key in self.writer.ai.keys:
-                raise Problem('This key is already here.')
+                raise Problem(say('This key is already here.'))
             Gemini().check(key)
 
         def then(_):
@@ -454,13 +463,14 @@ class App:
             ai.save_keys([*ai.keys, key])
             if first:
                 return self.open_start(first=True)
-            self.open_key(f'Key {len(ai.keys)} is added. It steps in when another one stops.', good=True)
+            self.open_key(say('Key {n} is added. It steps in when another one stops.', n=len(ai.keys)), good=True)
         self.think(check, then)
 
     # ---- the page to try the shortcut and change it (work thread)
 
     def open_start(self, first=False):
         self.turn += 1
+        self.first = first
         self.show('start', dict(first=first, shortcut=self.combo, hot=self.hot, keep=self.memory.data['keep']), near_pointer=not self.view)
 
     def set_shortcut(self, turn, name):
@@ -471,7 +481,7 @@ class App:
         try:
             self.combo, self.keys = name, win.shortcut(name)
             if not self.rebind():
-                raise ValueError(f'Another program already uses {name}. Choose another one.')
+                raise ValueError(say('Another program already uses {name}. Choose another one.', name=name))
         except ValueError as e:
             self.combo, self.keys = old
             self.rebind()
@@ -489,6 +499,22 @@ class App:
         """Let go of the old shortcut and take the new one. Only the thread of the hidden window can do that."""
         return bool(u.SendMessageW(self.hwnd, 0x8002, 0, 0))
 
+    # ---- the language (work thread)
+
+    def speak(self):
+        """Give the page its texts. English is what is written in it."""
+        self.js('speak', words.lang, words.AR if words.lang == 'ar' else {})
+
+    def set_language(self, name):
+        if name not in words.LANGS:
+            return
+        self.memory.data['lang'] = words.use(name)
+        self.memory.save()
+        log.info('language is now %s', name)
+        self.speak()
+        self.tray(1)
+        {'start': lambda: self.open_start(first=self.first), 'key': self.open_key}.get(self.view, self.open_main)()
+
     # ---- the memory page (work thread)
 
     def open_main(self):
@@ -498,7 +524,7 @@ class App:
     def open_memory(self, added=False):
         self.turn += 1
         d = self.memory.data
-        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added, filled=self.memory.last if self.memory.before is not None else 0), near_pointer=not self.view)
+        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'title': known(n['title']), 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added, filled=self.memory.last if self.memory.before is not None else 0), near_pointer=not self.view)
 
     def switch(self, name, on):
         if name in ('on', 'around', 'keep'):
@@ -515,7 +541,7 @@ class App:
         if mine:
             mine['text'] += '\n' + text.strip()
         else:
-            notes.append(dict(id='added', title='Added by you', use='any', text=text.strip()))
+            notes.append(dict(id='added', title=say('Added by you'), use='any', text=text.strip()))
         self.memory.save()
         self.open_memory(added=True)
 
@@ -534,7 +560,7 @@ class App:
             found = fill.read(self.clip.text())
             lines = fill.offer(found, self.memory.data['notes'])
             if not lines:
-                raise Problem('Everything in this answer is already in your memory.')
+                raise Problem(say('Everything in this answer is already in your memory.'))
         except Problem as e:
             log.info('the answer of their AI was not used')
             return self.size('fill', self.js('fnote', str(e), True))
@@ -587,7 +613,7 @@ class App:
             return
         self.turn += 1
         update.note(later=[self.news['version'], time.time()])       # closing it any way is the same as Later
-        self.show('update', dict(state='offer', version=self.news['version'], have=update.VERSION, notes=self.news['notes']), quiet=not asked)
+        self.show('update', dict(state='offer', version=self.news['version'], have=update.VERSION, notes=self.news['arabic' if words.lang == 'ar' and self.news.get('arabic') else 'notes']), quiet=not asked)
 
     def update(self, turn):
         if turn != self.turn or self.view != 'update' or self.updating:
@@ -599,13 +625,13 @@ class App:
             try:
                 info = info or update.latest()
                 if not info:
-                    raise Problem('There is no newer version right now.')
+                    raise Problem(say('There is no newer version right now.'))
                 path = update.download(info, lambda percent: self.jobs.put((self.progress, turn, percent)), lambda: turn != self.turn)
             except Problem as e:
                 trouble = str(e)
             except Exception:
                 log.exception('updating')
-                trouble = 'The download did not work. Check your connection, then try again.'
+                trouble = say('The download did not work. Check your connection, then try again.')
             self.jobs.put((self.fetched, turn, info, path, trouble))
         threading.Thread(target=run, daemon=True).start()
 
@@ -625,7 +651,7 @@ class App:
             log.info('the setup did not start: %s', e)
             self.updating = False
             update.note(went=None)
-            return self.not_updated('Windows did not let the setup start.')
+            return self.not_updated(say('Windows did not let the setup start.'))
 
         def wait():                                      # when it works, this program is closed before it ends
             if setup and setup.wait():
@@ -667,24 +693,24 @@ class App:
             self.working = False
 
     def tip(self):
-        return NAME + (f'\nSelect text, then {self.combo}' if self.hot else f'\nAnother program is using {self.combo}')
+        return Text(NAME, NAME) + (say('\nSelect text, then {combo}', combo=self.combo) if self.hot else say('\nAnother program is using {combo}', combo=self.combo))
 
     def tray(self, action):
         n = win.NOTIFYICON(size=ctypes.sizeof(win.NOTIFYICON), hwnd=self.hwnd, id=1, flags=7, cb=0x8001, icon=self.picture)
-        n.tip = self.tip()
+        n.tip = shown(self.tip())
         return win.shell.Shell_NotifyIconW(action, ctypes.byref(n))
 
     def items(self):
-        news = [(5, f"Update to {self.news['version']}"), (0, None)] if self.news else []
-        return news + [(1, 'Memory'), (3, 'Keys'), (4, 'Shortcut'), (0, None), (2, 'Exit (stays off until you open it again)')]
+        news = [(5, say('Update to {version}', version=self.news['version'])), (0, None)] if self.news else []
+        return news + [(1, say('Memory')), (3, say('Keys')), (4, say('Shortcut')), (6, 'English' if words.lang == 'ar' else 'العربية'), (0, None), (2, say('Exit (stays off until you open it again)'))]
 
     def menu(self):
         m, pt = u.CreatePopupMenu(), w.POINT()
         for number, name in self.items():
-            u.AppendMenuW(m, 0 if name else 0x800, number, name)
+            u.AppendMenuW(m, 0 if name else 0x800, number, shown(name))
         u.GetCursorPos(ctypes.byref(pt))
         u.SetForegroundWindow(self.hwnd)
-        pick = u.TrackPopupMenu(m, 0x100 | 0x20, pt.x, pt.y, 0, self.hwnd, None)
+        pick = u.TrackPopupMenu(m, 0x100 | 0x20 | (0x8000 if words.lang in words.RTL else 0), pt.x, pt.y, 0, self.hwnd, None)
         u.DestroyMenu(m)
         if pick == 1:
             self.jobs.put((self.open_memory,))
@@ -694,6 +720,8 @@ class App:
             self.jobs.put((self.open_start,))
         elif pick == 5:
             self.jobs.put((self.offer, True))
+        elif pick == 6:
+            self.jobs.put((self.set_language, 'en' if words.lang == 'ar' else 'ar'))
         elif pick == 2:
             open(STOP, 'w').close()
             self.quit()
@@ -807,6 +835,7 @@ class App:
                 native.FormClosing += closing
                 native.browser.webview.CoreWebView2.ProcessFailed += failed
             self.on_window_thread(guard)
+            self.speak()
             for _ in range(40):                          # a page is measured to size the window, so its fonts must be there
                 if self.window.evaluate_js("[...document.fonts].every(f => f.status === 'loaded' || f.status === 'error')"):
                     break

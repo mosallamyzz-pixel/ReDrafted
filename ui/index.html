@@ -16,6 +16,7 @@
   <footer>
     <p id="status" role="status"></p>
     <div class="line" id="keyline"><i class="dot out"></i><span></span><button id="openkeys" class="textlink"><span>Keys</span></button></div>
+    <button id="into" class="line"><i class="dot"></i><span></span></button>
     <button id="around" class="line"><i class="dot"></i><span></span></button>
     <div class="line"><i class="dot" id="memdot"></i><span id="memtext"></span><button id="openmem" class="textlink"><span>Open</span></button></div>
   </footer>
@@ -30,7 +31,7 @@
 </section>
 
 <section id="key" hidden>
-  <header class="head pywebview-drag-region"><div><p class="eyebrow">Keys</p><h2 id="ktitle"></h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Keys</p><h2 id="ktitle"></h2></div><button class="textlink lang"><span></span></button><button class="x" aria-label="Close">&times;</button></header>
   <div id="keys"></div>
   <div id="kadd">
     <p id="kwhy" class="small">Add another key and it steps in when one stops. Gemini goes first, then Groq, then OpenRouter.</p>
@@ -44,11 +45,11 @@
 </section>
 
 <section id="start" hidden>
-  <header class="head pywebview-drag-region"><div><p class="eyebrow">Shortcut</p><h2 id="stitle"></h2></div><button class="x" aria-label="Close">&times;</button></header>
-  <div id="sbox" tabindex="-1"><b id="skeys"></b><button id="schange" class="textlink"><span></span></button><p id="snote" role="status"></p></div>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Shortcut</p><h2 id="stitle"></h2></div><button class="textlink lang"><span></span></button><button class="x" aria-label="Close">&times;</button></header>
+  <div id="sbox" tabindex="-1"><b id="skeys" dir="ltr"></b><button id="schange" class="textlink"><span></span></button><p id="snote" role="status"></p></div>
   <div id="sfirst">
     <div class="step"><b>1</b><span>Select text in any program and press the shortcut.</span></div>
-    <div class="step"><b>2</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites. Ctrl+Z undoes it.</span></div>
+    <div class="step"><b>2</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites, 0 translates. Ctrl+Z undoes it.</span></div>
     <div class="step"><b>3</b><span>Your rewrites are not kept, unless you turn that on under Memory.</span></div>
   </div>
   <div class="act"><button id="sdone" class="btn">Done</button><button id="smem" class="btn ghost">Fill its memory from your AI</button></div>

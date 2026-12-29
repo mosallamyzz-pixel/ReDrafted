@@ -3,6 +3,7 @@ The file must be the one GitHub lists (size and SHA-256). That proves it arrived
 import glob, hashlib, json, os, re, shutil, subprocess, tempfile, time, urllib.request
 
 from engine import HERE, STATE, Problem, log
+from words import known, say
 
 VERSION = '1.8'                                          # the only place it is written; share/build.py reads it here
 REPO = 'mosallamyzz-pixel/ReDrafted'
@@ -26,8 +27,9 @@ def newer(new, old):
     return a + [0] * (size - len(a)) > b + [0] * (size - len(b))
 
 
-def bullets(body):
-    """The list under "What is new" in the release notes, or their first line when there is none."""
+def bullets(body, lang='en'):
+    """The list under "What is new" in the release notes, or their first line when there is none. In Arabic the one under "الجديد", when there is one."""
+    head = r"[#*\s]*(?:ما )?الجديد[*:\s]*" if lang == 'ar' else r"[#*\s]*what(?: is|['’]s) new[*:\s]*"
     lines, out, inside = [l.strip() for l in (body or '').splitlines()], [], False
     for l in lines:
         item = re.match(r'[-*•]\s+(.+)', l)
@@ -35,8 +37,10 @@ def bullets(body):
             out.append(item[1])
         elif inside and l:
             break
-        elif re.fullmatch(r"[#*\s]*what(?: is|['’]s) new[*:\s]*", l, re.I):
+        elif re.fullmatch(head, l, re.I):
             inside = True
+    if lang == 'ar' and not out:
+        return bullets(body)
     return [re.sub(r'\*\*|`', '', l)[:200] for l in (out or [l for l in lines if l][:1])[:8]]
 
 
@@ -50,7 +54,7 @@ def read(release):
     for a in release.get('assets') or []:
         digest = re.fullmatch(r'sha256:([0-9a-f]{64})', str(a.get('digest')))
         if a.get('name') == SETUP and a.get('browser_download_url') == FILES + tag + '/' + SETUP and digest and isinstance(a.get('size'), int) and 0 < a['size'] <= MOST:
-            return dict(version=tag[1:], notes=bullets(release.get('body')), url=a['browser_download_url'], size=a['size'], sha=digest[1])
+            return dict(version=tag[1:], notes=bullets(release.get('body')), arabic=bullets(release.get('body'), 'ar'), url=a['browser_download_url'], size=a['size'], sha=digest[1])
     return None
 
 
@@ -66,7 +70,7 @@ def download(info, say=lambda percent: None, stop=lambda: False, open_=urllib.re
     try:
         with open_(urllib.request.Request(info['url'], headers={'user-agent': 'ReDrafted'}), timeout=30) as r, open(path, 'wb') as f:
             if not r.url.startswith('https://'):
-                raise Problem('The download led to an unsafe address, so it was stopped.')
+                raise Problem(say('The download led to an unsafe address, so it was stopped.'))
             while got <= info['size'] and (part := r.read(1 << 16)):
                 if stop():
                     return None
@@ -79,10 +83,10 @@ def download(info, say=lambda percent: None, stop=lambda: False, open_=urllib.re
                     say(percent)
     except OSError as e:
         log.info('download: %s', e)
-        raise Problem('The download did not work. Check your connection, then try again.')
+        raise Problem(say('The download did not work. Check your connection, then try again.'))
     if got != info['size'] or sha.hexdigest() != info['sha']:
         os.remove(path)
-        raise Problem('The file did not arrive whole, so nothing was installed. Try again.')
+        raise Problem(say('The file did not arrive whole, so nothing was installed. Try again.'))
     return path
 
 
@@ -104,7 +108,7 @@ def reason():
         first = ''
     if first:
         log.info('setup: %s', first)
-    return first[6:] if first.startswith('Stop: ') else 'The setup could not finish.'
+    return known(first[6:]) if first.startswith('Stop: ') else say('The setup could not finish.')
 
 
 def tidy():

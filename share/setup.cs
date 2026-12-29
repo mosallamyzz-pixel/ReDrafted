@@ -5,9 +5,19 @@ using System.Reflection; using System.Runtime.InteropServices; using System.Text
 [assembly: AssemblyTitle("ReDrafted")] [assembly: AssemblyProduct("ReDrafted")] [assembly: AssemblyCompany("Mosallamy")]
 [assembly: AssemblyVersion(Setup.Version + ".0")] [assembly: AssemblyFileVersion(Setup.Version + ".0")]
 
-class Stop : Exception { public string Link; public Stop(string m, string link = null) : base(m) { Link = link; } }
+/// What went wrong, in English for the file it is written to; Shown is what people see. {0}: a value.
+class Stop : Exception { public string Link, Shown; public Stop(string m, string link = null, string value = "") : base(m.Replace("{0}", value)) { Link = link; Shown = Say.T(m, value); } }
+
+/// The Arabic of the texts below, for a Windows that is in Arabic. build.py puts it in from words.py; /ar and /en choose by hand.
+static class Say {
+    [DllImport("kernel32")] static extern ushort GetUserDefaultUILanguage();
+    public static bool Arabic = (GetUserDefaultUILanguage() & 0x3FF) == 1;
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { /*@WORDS@*/ };
+    public static string T(string s, string value = "") { string ar; return (Arabic && Words.TryGetValue(s, out ar) ? ar : s).Replace("{0}", value); }
+}
 
 static class Setup {
+    static string T(string s, string value = "") { return Say.T(s, value); }
     public const string Version = "@VERSION@"; const string Name = "ReDrafted", Class = "ReDrafted", Before = "Mosallamy Rewrite";    // Before: its name up to version 1.1
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dir = Path.Combine(Local, "Programs", Name), Data = Path.Combine(Local, Name);     // the program; the user's key, notes and log
@@ -56,7 +66,7 @@ static class Setup {
         string dir = Path.Combine(Local, "Programs", Before), data = Path.Combine(Local, Before), remover = Path.Combine(dir, "Remove " + Before + ".exe");
         if (File.Exists(remover)) {
             Process.Start(new ProcessStartInfo(remover, "/silent /keep") { UseShellExecute = false });
-            for (int i = 0; Directory.Exists(dir); i++) { if (i > 160) throw new Stop(Before + ", the old version, could not be removed. Remove it in Windows Settings, then run this again. Your key and notes stay."); Thread.Sleep(250); }
+            for (int i = 0; Directory.Exists(dir); i++) { if (i > 160) throw new Stop("The old version, {0}, could not be removed. Remove it in Windows Settings, then run this again. Your key and notes stay.", null, Before); Thread.Sleep(250); }
         }
         if (Directory.Exists(data) && !Directory.Exists(Data)) Directory.Move(data, Data);
     }
@@ -83,12 +93,12 @@ static class Setup {
         var app = Process.Start(new ProcessStartInfo(Exe, q) { UseShellExecute = false, WorkingDirectory = Dir });
         AllowSetForegroundWindow(app.Id);
         for (int i = 0; i < 300; i++) { if (FindWindowW(Class, null) != IntPtr.Zero) return; if (app.HasExited && Running().Count == 0) break; Thread.Sleep(100); }
-        throw new Stop("It is installed, but it did not start. The reason is in " + Path.Combine(Data, "rewrite.log"));
+        throw new Stop("It is installed, but it did not start. The reason is in {0}", null, Path.Combine(Data, "rewrite.log"));
     }
-    static string Title { get { return Update ? "Update " + Name : Name; } }
-    static string Words { get { return Update ? "This replaces the version on this PC with " + Version + ". Your key and notes stay as they are."
-        : "Select text in any program, press Ctrl+Space, and pick what to do with it: make a message to an AI clearer, fix mistakes, rewrite, shorten or summarise.\n\nIt works with your own free key from Gemini, Groq or OpenRouter. The next page shows how to get one."; } }
-    static string Small = "Installs for you only. No admin rights needed."; static string Verb { get { return Update ? "Update" : "Install"; } } const string Doing = "Installing…";
+    static string Title { get { return Update ? T("Update {0}", Name) : Name; } }
+    static string Words { get { return Update ? T("This replaces the version on this PC with {0}. Your key and notes stay as they are.", Version)
+        : T("Select text in any program, press Ctrl+Space, and pick what to do with it: make a message to an AI clearer, fix mistakes, rewrite, translate or summarise.\n\nIt works with your own free key from Gemini, Groq or OpenRouter. The next page shows how to get one."); } }
+    static string Small { get { return T("Installs for you only. No admin rights needed."); } } static string Verb { get { return Update ? T("Update") : T("Install"); } } static string Doing { get { return T("Installing…"); } } const bool Removes = false;
     static string Done = null;
 #else
     static bool keep;
@@ -99,12 +109,14 @@ static class Setup {
         try { Delete(Path.Combine(Path.GetTempPath(), Class)); } catch { }
         if (!keep) Delete(Data);
     }
-    const string Title = "Remove " + Name, Words = "This takes ReDrafted off this PC.", Small = "", Verb = "Remove", Doing = "Removing…"; static string Done = "ReDrafted is removed.";
+    static string Title { get { return T("Remove {0}", Name); } } static string Words { get { return T("This takes ReDrafted off this PC."); } } const string Small = ""; static string Verb { get { return T("Remove"); } } static string Doing { get { return T("Removing…"); } }
+    static string Done { get { return T("ReDrafted is removed."); } } const bool Removes = true;
 #endif
 
     [STAThread] static int Main(string[] args) {
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         bool silent = Array.IndexOf(args, "/silent") >= 0;
+        if (Array.IndexOf(args, "/ar") >= 0) Say.Arabic = true; if (Array.IndexOf(args, "/en") >= 0) Say.Arabic = false;
 #if REMOVE
         keep = Array.IndexOf(args, "/keep") >= 0; string me = Application.ExecutablePath;
         if (Ours(me)) {                                                                          // it cannot delete itself: go on from a copy
@@ -128,13 +140,14 @@ static class Setup {
         Label Text_(string t, Font f, Color c, int y, int h) { var l = new Label { Text = t, Font = f, ForeColor = c, Left = 25, Top = y, Width = 404, Height = h, UseMnemonic = false }; Controls.Add(l); return l; }
         public Page() {
             AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(460, 316); BackColor = Paper; Font = new Font("Segoe UI", 10f);
-            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; Text = Setup.Name + (Verb == "Remove" ? "" : " setup"); Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; Text = Removes ? Setup.Name : T("{0} setup", Setup.Name);
+            if (Say.Arabic) { RightToLeft = RightToLeft.Yes; RightToLeftLayout = true; } Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Controls.Add(new PictureBox { Image = new Icon(Icon, 48, 48).ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Left = 28, Top = 26, Width = 40, Height = 40 });
             var t = Text_(Title + ".", new Font("Segoe UI Semibold", 15f), Ink, 30, 34); t.Left = 79; t.Width = 360;
             words = Text_(Words, Font, Ink2, 86, 132); small = Text_(Small, new Font("Segoe UI", 9f), Ink3, 226, 20);
             go = new Button { Text = Verb, Left = 28, Top = 254, Width = 128, Height = 40, FlatStyle = FlatStyle.Flat, BackColor = Ink, ForeColor = Paper, Font = new Font("Segoe UI Semibold", 10f) }; go.FlatAppearance.BorderSize = 0; go.Click += Go; Controls.Add(go); AcceptButton = go;
-            link = new LinkLabel { Text = "Open Microsoft's download", Left = 172, Top = 264, Width = 240, Visible = false, LinkColor = Ink, ActiveLinkColor = Ink }; link.LinkClicked += (s, e) => Process.Start((string)link.Tag); Controls.Add(link);
-            also = new CheckBox { Text = "Also delete my key and notes", Checked = true, Left = 28, Top = 130, Width = 380, Height = 28, ForeColor = Ink, Visible = Verb == "Remove" }; Controls.Add(also); also.BringToFront();
+            link = new LinkLabel { Text = T("Open Microsoft's download"), Left = 172, Top = 264, Width = 240, Visible = false, LinkColor = Ink, ActiveLinkColor = Ink }; link.LinkClicked += (s, e) => Process.Start((string)link.Tag); Controls.Add(link);
+            also = new CheckBox { Text = T("Also delete my key and notes"), Checked = true, Left = 28, Top = 130, Width = 380, Height = 28, ForeColor = Ink, Visible = Removes }; Controls.Add(also); also.BringToFront();
             FormClosing += (s, e) => e.Cancel = busy;
         }
         void Go(object s, EventArgs e) {
@@ -147,9 +160,9 @@ static class Setup {
         }
         void End(Exception bad) {
             busy = false; go.Enabled = also.Enabled = true; go.Text = Verb;
-            if (bad != null) { var st = bad as Stop; words.Text = st != null ? st.Message : "It did not work: " + bad.Message; words.ForeColor = Bad; if (st != null && st.Link != null) { link.Tag = st.Link; link.Visible = true; } go.Text = "Try again"; return; }
+            if (bad != null) { var st = bad as Stop; words.Text = st != null ? st.Shown : T("It did not work: {0}", bad.Message); words.ForeColor = Bad; if (st != null && st.Link != null) { link.Tag = st.Link; link.Visible = true; } go.Text = T("Try again"); return; }
             if (Done == null && !File.Exists(Path.Combine(Data, "gemini.key"))) { Close(); return; }       // the app's own page for the key is open now
-            over = true; also.Visible = false; words.Text = Done ?? "Version " + Version + " is running. Select text and press your shortcut: Ctrl+Space, unless you changed it."; go.Text = "Close";
+            over = true; also.Visible = false; words.Text = Done ?? T("Version {0} is running. Select text and press your shortcut: Ctrl+Space, unless you changed it.", Version); go.Text = T("Close");
         }
     }
 }

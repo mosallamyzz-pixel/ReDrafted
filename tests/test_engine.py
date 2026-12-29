@@ -54,6 +54,11 @@ class Prompts(unittest.TestCase):
     def test_lost_dont(self):
         self.refused('clean the folder but dont delete the old reports', 'Clean the folder and delete the old reports.', "Clean the folder, but don't delete the old reports.")
 
+    def test_lost_dont_before_a_word_that_ends_in_nt(self):
+        self.refused('dont send the file to the client', 'Send the file to the client.', "Don't send the file to the client.")
+        self.assertTrue(e.shifted("Don't send the payment to the client.", 'Send the payment to the client.'))
+        self.assertEqual(e.shifted("Don't send it.", 'It cant be sent.'), [])
+
     def test_one_of_two_donts_lost(self):
         self.refused('fix it but dont push it and dont touch the logo', "Fix it, but don't push it.", "Fix it, but don't push it and don't touch the logo.")
 

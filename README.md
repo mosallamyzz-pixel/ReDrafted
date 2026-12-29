@@ -1,6 +1,6 @@
 # ReDrafted
 
-A small rewriting tool for Windows. Select text in almost any program, press **Ctrl+Space** and choose what to do with it. Nothing runs until you press the shortcut. It works in English and Arabic.
+A small rewriting and translating tool for Windows. Select text in almost any program, press **Ctrl+Space** and choose what to do with it. Nothing runs until you press the shortcut. It works in English and Arabic, and the app itself is in both languages.
 
 Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks you to press it once, so you know it works, and you can choose another shortcut there or later: right-click the tray icon and choose Shortcut.
 
@@ -13,12 +13,18 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 | 5 | Professional | Polished business writing |
 | 6 | Concise | As short as it can be |
 | 7 to 9 | Summary, Key points, Table | The result opens in a window |
+| 0 | Translate | Arabic becomes English, English becomes Arabic |
+
+Switch on "Answer in English instead" (or Arabic) in the popup, and options 2 to 9 answer in the other language that one time: a rough Arabic note becomes a professional English email in one step.
 
 **[Download the setup file](https://github.com/mosallamyzz-pixel/ReDrafted/releases/latest)** for 64-bit Windows 10 or 11. It needs no Python and no admin rights. It is not signed, so Windows shows "Windows protected your PC" the first time: choose More info, then Run anyway.
 
 From version 1.7 on it tells you when a new version is out, with what changed and an Update button. Nothing is downloaded or installed before you press it.
 
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
+
+## Language
+ReDrafted follows the language of Windows. To choose yourself, right-click the tray icon, or use the link at the top of the pages for the keys and the shortcut. In Arabic everything is laid out from right to left.
 
 ## Memory
 ReDrafted writes more like you when it knows your names, your style and who you write to. The AI you already use may know that. On the Memory page, choose **Fill it from your AI**:
@@ -35,6 +41,7 @@ A reply is only used when it passes these checks. Otherwise the AI is asked agai
 - Numbers of two or more digits, links and email addresses are still there.
 - No names or numbers were added.
 - A "don't", "only", "before" or day was not lost, and no urgency was invented.
+- A translation is really in the other language.
 - Rewrite, Friendly and Professional really changed the wording.
 - In AI prompt, pasted errors, emails, tables and code come back word for word.
 
@@ -77,6 +84,8 @@ The version number is in `update.py`. This makes `share\ReDrafted Setup.exe`, wh
 ```powershell
 python tests/test_engine.py
 python tests/test_fill.py
+python tests/test_translate.py
+python tests/test_words.py
 ```
 
 They run offline and do not touch your keys or your memory.
