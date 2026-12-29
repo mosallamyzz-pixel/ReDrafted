@@ -1,0 +1,14 @@
+# Private: notes, recent rewrites, the keys and the log stay on this PC
+memory*.json
+*.key
+*.log
+*.log.*
+*.bak
+config.json
+STOP
+mine.py
+share/private-words.txt
+
+# Built or temporary
+__pycache__/
+*.exe

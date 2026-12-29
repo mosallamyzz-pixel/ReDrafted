@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ReDrafted</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<body>
+<section id="popup" hidden>
+  <header class="top pywebview-drag-region">
+    <svg viewBox="0 0 32 32" width="24" height="24" role="img" aria-label="Mosallamy"><rect width="32" height="32" rx="7" fill="#f7f4f0"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="#141414" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <input id="ask" dir="auto" autocomplete="off" spellcheck="false" aria-label="Say what to change">
+    <kbd>Enter</kbd>
+  </header>
+  <div id="rows"></div>
+  <p id="empty">Nothing is selected. Type what you want written.</p>
+  <footer>
+    <p id="status" role="status"></p>
+    <div class="line" id="keyline"><i class="dot out"></i><span></span><button id="openkeys" class="textlink"><span>Keys</span></button></div>
+    <button id="around" class="line"><i class="dot"></i><span></span></button>
+    <div class="line"><i class="dot" id="memdot"></i><span id="memtext"></span><button id="openmem" class="textlink"><span>Open</span></button></div>
+  </footer>
+</section>
+
+<section id="result" hidden>
+  <header class="head pywebview-drag-region"><h2 id="rtitle"></h2><button class="x" aria-label="Close">&times;</button></header>
+  <p id="rnote"></p>
+  <div id="rtext" tabindex="0"></div>
+  <div class="act"><button id="copy" class="btn"></button><button id="insert" class="btn ghost">Insert</button></div>
+  <form id="more"><input id="follow" dir="auto" autocomplete="off" placeholder="Ask for a change" aria-label="Ask for a change"><button class="btn ghost">Send</button></form>
+</section>
+
+<section id="key" hidden>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Keys</p><h2 id="ktitle"></h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <div id="keys"></div>
+  <div id="kadd">
+    <p id="kwhy" class="small">Add another key and it steps in when one stops. Gemini goes first, then Groq, then OpenRouter.</p>
+    <div class="step"><b>1</b><span>Open one of these and sign in. The free plans are enough.<span id="kopen"><button class="textlink" data-who="gemini"><span>Gemini</span></button><button class="textlink" data-who="groq"><span>Groq</span></button><button class="textlink" data-who="openrouter"><span>OpenRouter</span></button></span></span></div>
+    <div class="step"><b>2</b><span>Choose Create API key, then copy the key.</span></div>
+    <div class="step"><b>3</b><span>Come back here and paste it.</span></div>
+    <form id="kform"><input id="kin" type="password" autocomplete="off" spellcheck="false" aria-label="New key" placeholder="New key"><button id="ksave" class="btn">Paste</button></form>
+    <p id="knote" role="status"></p>
+    <p class="small">Keys stay on this PC, locked to your Windows account. What you rewrite goes to the service that answers. Free plans may use it to improve their products, so keep passwords and confidential text out.</p>
+  </div>
+  <div id="kdone" hidden>
+    <div class="step"><b>1</b><span>Select text in any program.</span></div>
+    <div class="step"><b>2</b><span>Press Ctrl+Space.</span></div>
+    <div class="step"><b>3</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites. Ctrl+Z undoes it.</span></div>
+    <p id="ktaken" class="small bad">Another program is using Ctrl+Space right now. Close it or change its shortcut, and this one starts working by itself.</p>
+    <div class="act"><button id="kclose" class="btn">Done</button><button id="kmem" class="btn ghost">Add names and style</button></div>
+    <p class="small">It sits by the clock. Click the icon to change what it remembers about you; right-click it to add a second key or exit.</p>
+  </div>
+</section>
+
+<section id="memory" hidden>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Memory</p><h2>What it knows about you.</h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <div id="notes"></div>
+  <div class="note"><div class="line"><b>Recent rewrites</b><button id="clear" class="textlink"><span>Clear</span></button></div><p id="recent"></p></div>
+  <form id="add" class="note"><input id="addtext" dir="auto" autocomplete="off" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn">Save</button></form>
+  <button id="memswitch" class="line foot"><i class="dot"></i><span></span></button>
+</section>
+<script src="app.js"></script>
+</body>
+</html>

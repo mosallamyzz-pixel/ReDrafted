@@ -1,0 +1,73 @@
+# ReDrafted
+
+A small rewriting tool for Windows. Select text in almost any program, press **Ctrl+Space** and choose what to do with it. Nothing runs until you press the shortcut. It works in English and Arabic.
+
+| Key | Option | What it does |
+|---|---|---|
+| 1 | AI prompt | Makes a message to Claude, ChatGPT or another AI clearer |
+| 2 | Proofread | Corrects mistakes and changes nothing else |
+| 3 | Rewrite | The same message, said better |
+| 4 | Friendly | A warmer tone |
+| 5 | Professional | Polished business writing |
+| 6 | Concise | As short as it can be |
+| 7 to 9 | Summary, Key points, Table | The result opens in a window |
+
+You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement.
+
+## What it checks
+A reply is only used when it passes these checks. Otherwise the AI is asked again, and if no reply is safe your text stays as it was.
+
+- Numbers of two or more digits, links and email addresses are still there.
+- No names or numbers were added.
+- A "don't", "only", "before" or day was not lost, and no urgency was invented.
+- Rewrite, Friendly and Professional really changed the wording.
+- In AI prompt, pasted errors, emails, tables and code come back word for word.
+
+These checks catch common mistakes, not every one. Read the result before you send it.
+
+## Keys
+It needs your own API key from [Gemini](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys) or [OpenRouter](https://openrouter.ai/settings/keys). Their free plans are enough to start with. Right-click the tray icon and choose Keys to add more than one: when a key is refused or at its limit, the next one takes over within the same rewrite.
+
+- Gemini goes first, then Groq, then OpenRouter. For Arabic Groq goes last, because it tends to turn dialect into formal Arabic.
+- On OpenRouter it only asks for free models.
+- Keys are encrypted for your Windows account and stay on your PC.
+
+## Privacy
+The selected text, your memory notes and up to 3 related recent rewrites go to the AI service that answers. "Read the text around it" is off by default; when it is on, up to 2,500 characters before the selection go along too. Free plans may use what you send to improve their products, so keep passwords and confidential text out.
+
+The memory (names, how you write, your last 20 rewrites) is kept in a file on your PC and can be read, changed or turned off in the app. The log never contains your text.
+
+## Run it from the source
+You need 64-bit Windows 10 or 11 and Python 3.12.
+
+```powershell
+pip install pywebview
+python app.py
+```
+
+The first time, it asks for a key. Notes, keys and the log are in `%LOCALAPPDATA%\ReDrafted`. Stop it with Exit in the tray menu, or with `python app.py --quit`.
+
+## Build the setup file
+```powershell
+python share/build.py
+```
+
+This makes `share\ReDrafted Setup.exe`, which needs no Python and no admin rights. The build stops if the packed app does not load, or if it finds your keys, your user folder or a name from your memory in it. The file is not signed, so Windows shows a warning before it runs.
+
+## Tests
+```powershell
+python tests/test_engine.py
+```
+
+They run offline and do not touch your keys or your memory.
+
+## Files
+| File | What it is |
+|---|---|
+| `app.py` | The program: popup, tray icon, shortcut |
+| `engine.py` | Options, memory, AI services, checks on replies |
+| `prompts.py` | The instruction and checks for AI prompt |
+| `keyfile.py` | Saves the keys, encrypted |
+| `win.py`, `uia.py` | Keys, clipboard and windows; reading the selection |
+| `ui/` | The popup and the pages |
+| `share/` | The setup file and what builds it |
