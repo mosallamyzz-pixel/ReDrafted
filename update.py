@@ -4,7 +4,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, tempfile, time, urllib.r
 
 from engine import HERE, STATE, Problem, log
 
-VERSION = '1.7'                                          # the only place it is written; share/build.py reads it here
+VERSION = '1.8'                                          # the only place it is written; share/build.py reads it here
 REPO = 'mosallamyzz-pixel/ReDrafted'
 PAGE = f'https://github.com/{REPO}/releases/latest'
 API, FILES = f'https://api.github.com/repos/{REPO}/releases/latest', f'https://github.com/{REPO}/releases/download/'
@@ -55,7 +55,7 @@ def read(release):
 
 
 def latest(open_=urllib.request.urlopen):
-    with open_(urllib.request.Request(API, headers={'User-Agent': 'ReDrafted', 'Accept': 'application/vnd.github+json'}), timeout=20) as r:
+    with open_(urllib.request.Request(API, headers={'user-agent': 'ReDrafted', 'Accept': 'application/vnd.github+json'}), timeout=20) as r:
         return read(json.loads(r.read(4 << 20)))
 
 
@@ -64,7 +64,7 @@ def download(info, say=lambda percent: None, stop=lambda: False, open_=urllib.re
     folder = tempfile.mkdtemp(prefix=FOLDER)
     path, sha, got, told = os.path.join(folder, SETUP), hashlib.sha256(), 0, -1
     try:
-        with open_(urllib.request.Request(info['url'], headers={'User-Agent': 'ReDrafted'}), timeout=30) as r, open(path, 'wb') as f:
+        with open_(urllib.request.Request(info['url'], headers={'user-agent': 'ReDrafted'}), timeout=30) as r, open(path, 'wb') as f:
             if not r.url.startswith('https://'):
                 raise Problem('The download led to an unsafe address, so it was stopped.')
             while got <= info['size'] and (part := r.read(1 << 16)):

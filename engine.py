@@ -96,10 +96,12 @@ regards should some such than thank thanks that their them then there these they
 hello dear best team today على الى إلى هذا هذه التي الذي ذلك كان عند بعد قبل نحن انا أنا لكم معكم السلام عليكم شكرا يرجى'''.split())
 
 
+SMALL = COMMON | {'the', 'and', 'for', 'our', 'new', 'all', 'one', 'not', 'are', 'was', 'you', 'can'}
 HINTS = {'names': 'People, companies and projects, spelled right', 'style': 'Short sentences, no exclamation marks',
-         'people': 'My manager: short and formal. My team: friendly', 'prompts': 'Names of your projects and tools'}
+         'people': 'My manager: short and formal. My team: friendly', 'languages': 'Spanish: formal in emails, relaxed in chats', 'prompts': 'Names of your projects and tools'}
 BLANK = [dict(id='names', title='Names', use='all', text=''), dict(id='style', title='How you write', use='style', text=''),
-         dict(id='people', title='Who you write to', use='style', text=''), dict(id='prompts', title='When you write to AI', use='prompt', text='')]
+         dict(id='people', title='Who you write to', use='style', text=''), dict(id='languages', title='Languages', use='style', text=''),
+         dict(id='prompts', title='When you write to AI', use='prompt', text='')]
 
 
 def words(s):
@@ -111,6 +113,7 @@ class Memory:
 
     def __init__(self, path=MEMORY):
         self.path, self.data = path, None
+        self.before, self.last = None, 0                 # the notes as they were before lines from the user's own AI were added, and how many lines
         self.load()
 
     def load(self):
@@ -119,6 +122,12 @@ class Memory:
                 with open(p, encoding='utf-8-sig') as f:
                     d = json.load(f)
                 notes = [dict(id=str(n['id']), title=str(n['title']), text=str(n['text']), use=n.get('use') if n.get('use') in ('all', 'any', 'prompt') else 'style') for n in d['notes']]
+                old = next((n for n in notes if n['id'] == 'arabic'), None)
+                if not any(n['id'] == 'languages' for n in notes):    # older memories have none, or one for Arabic only
+                    if old:
+                        old.update(id='languages', title='Languages', text=old['text'] and 'Arabic: ' + old['text'])
+                    else:
+                        notes.insert(next((i for i, n in enumerate(notes) if n['id'] == 'prompts'), len(notes)), dict(next(n for n in BLANK if n['id'] == 'languages')))
                 recent = [r for r in d.get('recent', []) if isinstance(r, dict) and isinstance(r.get('text'), str) and isinstance(r.get('at'), (int, float))]
                 self.data = dict(on=d.get('on') is not False, around=d.get('around') is True, keep=d.get('keep') is not False, shortcut=str(d.get('shortcut') or 'Ctrl+Space'), notes=notes, recent=recent[-KEEP_RECENT:])
                 return
@@ -136,6 +145,37 @@ class Memory:
         with open(self.path + '.tmp', 'w', encoding='utf-8') as f:
             json.dump(self.data, f, indent=2, ensure_ascii=False)
         os.replace(self.path + '.tmp', self.path)
+
+    def change(self, note, text):
+        """The user edited a note. After that, Undo would throw their words away, so it is no longer offered."""
+        for n in self.data['notes']:
+            if n['id'] == note and n['text'] != text.strip():
+                n['text'], self.before = text.strip(), None
+        self.data['notes'] = [n for n in self.data['notes'] if n['text'] or n['id'] != 'added']
+        self.save()
+
+    def add(self, lines):
+        """Put lines from fill.offer() behind what is there. Nothing that is there changes."""
+        if not lines:
+            return 0
+        self.before, self.last = [dict(n) for n in self.data['notes']], len(lines)
+        for blank in BLANK:
+            new = [x['text'] for x in lines if x['box'] == blank['id']]
+            if new:
+                n = next((n for n in self.data['notes'] if n['id'] == blank['id']), None)
+                if not n:
+                    n = dict(blank)
+                    self.data['notes'].append(n)
+                n['text'] += ('\n' if n['text'] else '') + (', ' if blank['id'] == 'names' else '\n').join(new)
+        self.save()
+        return len(lines)
+
+    def undo(self):
+        if self.before is None:
+            return False
+        self.data['notes'], self.before = self.before, None
+        self.save()
+        return True
 
     def remember(self, text, app, option):
         self.data['recent'] = (self.data['recent'] + [dict(at=round(time.time()), app=app, option=option, text=text[:1500])])[-KEEP_RECENT:]
@@ -171,6 +211,8 @@ class Memory:
             for entry in re.split(r'[,;\n]', n['text']) if n['use'] == 'all' else re.split(r'[,;]', ','.join(re.findall(r'\(([^)]*)\)', n['text']))):
                 sides = [x.strip(' .') for x in entry.split('=')]
                 for name in re.findall(r'\b[A-Z][A-Za-z]{2,}\b', entry):
+                    if name.lower() in SMALL:            # "The Acme Group" does not make "The" a name
+                        continue
                     found.setdefault(name, set()).update(x.lower() for x in sides if len(sides) > 1)
         return found
 

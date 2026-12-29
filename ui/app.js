@@ -6,7 +6,7 @@ let view = '', at = 1, busy = false, writing = false, options = [], around = fal
 function show(name, d) {
   view = name;
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== name;
-  ({ popup, result, memory, key, start, update })[name](d);
+  ({ popup, result, memory, key, start, update, fill })[name](d);
   return Math.ceil($(name).getBoundingClientRect().height);
 }
 
@@ -184,7 +184,7 @@ $('schange').onclick = () => {
   snote('Press the keys you want, for example Ctrl + Shift + E.');
   waiting = setTimeout(() => snote('Nothing yet. If you pressed something, another program is taking it. Try a different one.', 'bad'), 10000);
 };
-$('sdone').onclick = close_; $('smem').onclick = () => api().open_memory();
+$('sdone').onclick = close_; $('smem').onclick = () => api().open_fill();
 
 // ---- the page for a new version
 let updated = false;
@@ -201,9 +201,35 @@ function notUpdated(why) { $('uyes').disabled = false; $('uyes').textContent = '
 $('uyes').onclick = () => { if (updated) return close_(); $('uyes').disabled = true; $('usite').hidden = true; uline('Downloading…'); api().update(); };
 $('ulater').onclick = close_; $('usite').onclick = () => api().get_update();
 
+// ---- the page to fill the memory from the user's own AI. The lines come from outside, so they only ever go in as text.
+function fill(d) {
+  const asks = !d.lines; busy = false;
+  $('ftitle').textContent = asks ? 'Let your AI fill it in.' : 'What should it keep?';
+  $('fsteps').hidden = $('fsmall').hidden = !asks; $('flines').hidden = $('fact').hidden = asks; $('fcopy').textContent = 'Copy prompt';
+  $('flines').replaceChildren(); $('flines').scrollTop = 0;
+  let box = '', list;
+  for (const [i, x] of (d.lines || []).entries()) {
+    if (x.title !== box) { const g = document.createElement('div'), b = document.createElement('b'); box = x.title; g.className = 'note'; b.textContent = box; g.append(b); list = g; $('flines').append(g); }
+    const l = document.createElement('label'), c = document.createElement('input'), t = document.createElement('span');
+    c.type = 'checkbox'; c.checked = !x.why; c.value = i; c.onchange = picked; t.textContent = x.text; t.dir = 'auto'; l.append(c, t);
+    if (x.why) { const s = document.createElement('small'); s.textContent = x.why; l.append(s); }
+    list.append(l);
+  }
+  fnote(asks ? '' : d.empty.length ? 'Nothing found for: ' + d.empty.join(', ') + '.' : '');
+  if (!asks) picked();
+}
+const ticked = () => [...$('flines').querySelectorAll('input:checked')].map(c => +c.value);
+function picked() { const n = ticked().length; $('fsave').textContent = n ? `Add ${n} ${n === 1 ? 'line' : 'lines'}` : 'Add'; $('fsave').disabled = !n; }
+function fnote(t, bad) { $('fnote').textContent = t; $('fnote').classList.toggle('bad', !!bad); return Math.ceil($('fill').getBoundingClientRect().height); }
+$('fcopy').onclick = async () => { const ok = await api().copy_prompt(); $('fcopy').textContent = ok ? 'Copied' : 'Try again'; fnote(''); };
+$('fpaste').onclick = () => api().read_answer();
+document.addEventListener('paste', e => { if (view === 'fill' && !$('fsteps').hidden) { e.preventDefault(); api().read_answer(); } });
+$('fsave').onclick = () => { $('fsave').disabled = true; api().save_fill(ticked()); };
+$('fback').onclick = $('fhand').onclick = () => api().open_memory();
+
 // ---- the memory page
 function memory(d) {
-  memoryOn = d.on;
+  memoryOn = d.on; filled(d.filled);
   $('notes').replaceChildren(...d.notes.map(n => {
     const box = document.createElement('div'), b = document.createElement('b'), t = document.createElement('textarea');
     box.className = 'note'; b.textContent = n.title; t.value = t.saved = n.text; t.dataset.id = n.id; t.dir = 'auto'; t.rows = 1; t.spellcheck = false; t.placeholder = n.hint || '';
@@ -223,11 +249,17 @@ function recentRow() {
     : kept ? `${kept} kept on this PC. Only related ones go along with a rewrite.` : 'None yet. They are added as you rewrite.';
 }
 $('keep').onclick = () => { flush(); keeping = !keeping; recentRow(); api().switch_('keep', keeping); };
+function filled(n) {
+  $('fillrow').firstChild.textContent = n ? `${n} ${n === 1 ? 'line' : 'lines'} added from your AI.` : 'Your own AI may know this already.';
+  $('undofill').hidden = !n; $('openfill').firstChild.textContent = n ? 'Fill again' : 'Fill it from your AI';
+}
+$('openfill').onclick = () => { flush(); api().open_fill(); };
+$('undofill').onclick = () => api().undo_fill();
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
-function save(t) { if (t.value !== t.saved) { t.saved = t.value; api().save_note(t.dataset.id, t.value); } }
+function save(t) { if (t.value !== t.saved) { t.saved = t.value; filled(0); api().save_note(t.dataset.id, t.value); } }
 function flush() { document.querySelectorAll('#notes textarea').forEach(save); }
 function memorySwitch() { $('memswitch').querySelector('i').classList.toggle('on', memoryOn); $('memswitch').querySelector('span').textContent = memoryOn ? 'Used in every rewrite. Click to turn it off.' : 'Off. Click to use it in rewrites again.'; }
 $('memswitch').onclick = () => { memoryOn = !memoryOn; memorySwitch(); api().switch_('on', memoryOn); };
 $('clear').onclick = () => { flush(); api().clear_recent(); };
 $('add').onsubmit = e => { e.preventDefault(); const t = $('addtext').value.trim(); if (t) { flush(); api().add_note(t); } };
-function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin', start: 'sbox', update: 'uyes' }[name]; $(el).focus({ preventScroll: true }); return true; }
+function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin', start: 'sbox', update: 'uyes', fill: $('fsteps').hidden ? 'fsave' : 'fcopy' }[name]; $(el).focus({ preventScroll: true }); return true; }

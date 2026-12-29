@@ -120,7 +120,21 @@ textarea::placeholder { color: var(--ink-3); }
 #update .act { align-items: center; }
 #usite { margin-inline-start: auto; }
 
+/* the page to fill the memory */
+#fill { width: 420px; padding-bottom: 18px; }
+#fsteps { border-bottom: 1px solid var(--line-strong); }
+#fsteps .step { align-items: center; column-gap: 0; } #fsteps .btn { width: 124px; padding: 0; text-align: center; margin-inline-start: 14px; }
+#flines { max-height: 430px; overflow: auto; border-bottom: 1px solid var(--line-strong); }
+#flines label { display: grid; grid-template-columns: 26px 1fr; align-items: baseline; padding: 4px 0; font-size: var(--small); color: var(--ink); overflow-wrap: anywhere; }
+#flines input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); position: relative; top: 2px; }
+#flines small { grid-column: 2; font-size: var(--small); color: var(--accent-deep); }
+#fnote { padding: 12px 20px 0; font-size: var(--small); color: var(--ink-2); }
+#fnote:empty { display: none; }
+#fnote.bad { color: var(--accent-deep); }
+#fsmall .textlink { display: block; margin-top: 8px; }
+
 /* the memory page */
+#fillrow { padding-block: 9px; gap: 14px; }
 #memory { width: 420px; }
 #notes { max-height: 470px; overflow: auto; border-bottom: 1px solid var(--line-strong); }
 .note { padding: 11px 20px; border-top: 1px solid var(--line-strong); }

@@ -336,10 +336,43 @@ class MemoryFile(unittest.TestCase):
         m = memory(); m.save(); m.save()
         for bad in ('', '{"on": tr', '[]', '{"notes": 5}', '\x00\x00'):
             with open(m.path, 'w') as f: f.write(bad)
-            self.assertEqual(len(e.Memory(m.path).data['notes']), 2, bad)
+            self.assertEqual(len(e.Memory(m.path).data['notes']), 3, bad)      # and the box for languages
 
     def test_missing_file_still_works(self):
         self.assertEqual(run('rewrite', 'helo there my friend', 'Hello there, my friend', mem=e.Memory(os.path.join(STATE, 'none.json')))[0], 'Hello there, my friend')
+
+
+class FilledFromTheirAI(unittest.TestCase):
+    LINES = [dict(box='names', text='Zed'), dict(box='names', text='ACT = Acme Trading'), dict(box='style', text='Short'), dict(box='style', text='Request first'), dict(box='people', text='Tom: brief')]
+
+    def test_the_arabic_box_becomes_languages(self):
+        m = memory(); m.data['notes'] = [dict(id='arabic', title='Arabic', use='style', text='Formal.'), dict(id='prompts', title='AI', use='prompt', text='')]; m.save()
+        for _ in range(2):
+            m = e.Memory(m.path); self.assertEqual([(n['id'], n['title'], n['text']) for n in m.data['notes']], [('languages', 'Languages', 'Arabic: Formal.'), ('prompts', 'AI', '')]); m.save()
+
+    def test_a_memory_without_it_gets_a_blank_one(self):
+        m = memory(); m.data['notes'] = [n for n in m.data['notes'] if n['id'] != 'languages'] + [dict(id='prompts', title='AI', use='prompt', text='x')]; m.save()
+        self.assertEqual([n['id'] for n in e.Memory(m.path).data['notes']], ['names', 'people', 'languages', 'prompts'])
+
+    def test_lines_go_behind_what_is_there(self):
+        m = memory(); self.assertEqual(m.add(self.LINES), 5); at = {n['id']: n['text'] for n in e.Memory(m.path).data['notes']}
+        self.assertEqual(at['names'], NOTES[0]['text'] + '\nZed, ACT = Acme Trading'); self.assertEqual(at['people'], NOTES[1]['text'] + '\nTom: brief'); self.assertEqual(at['style'], 'Short\nRequest first')
+        self.assertEqual({'Zed', 'Acme', 'Trading', 'Northwind'} - m.names().keys(), set()); self.assertIn('Request first', m.context(e.BY_ID['rewrite'], 'x', ''))
+
+    def test_undo_brings_back_the_notes_only(self):
+        m = memory(); before = [dict(n) for n in m.data['notes']]; m.add(self.LINES); m.data['shortcut'] = 'F9'; m.remember('text', 'a', 'Rewrite')
+        self.assertTrue(m.undo()); again = e.Memory(m.path); self.assertEqual(again.data['notes'], before)
+        self.assertEqual((again.data['shortcut'], len(again.data['recent'])), ('F9', 1)); self.assertFalse(m.undo())
+
+    def test_an_edit_ends_undo(self):
+        m = memory(); m.add(self.LINES); m.change('people', next(n['text'] for n in m.data['notes'] if n['id'] == 'people')); self.assertIsNotNone(m.before)      # only looked at
+        m.change('people', 'Mine'); self.assertFalse(m.undo()); self.assertIn('Mine', str(e.Memory(m.path).data['notes']))
+
+    def test_adding_nothing_changes_nothing(self):
+        m = memory(); m.add(self.LINES); m.add([]); self.assertEqual(m.last, 5); self.assertIsNotNone(m.before)
+
+    def test_small_words_in_a_name_are_not_names(self):
+        m = memory(); m.add([dict(box='names', text='The Acme Group')]); self.assertNotIn('The', m.names()); self.assertIn('Acme', m.names())
 
 
 class TheKey(unittest.TestCase):
@@ -373,7 +406,7 @@ class TheKey(unittest.TestCase):
 
     def test_a_new_memory_is_blank_but_works(self):
         m = e.Memory(os.path.join(STATE, 'new.json'))
-        self.assertEqual([n['text'] for n in m.data['notes']], [''] * 4); self.assertEqual(m.context(e.BY_ID['rewrite'], 'x', ''), '')
+        self.assertEqual([n['text'] for n in m.data['notes']], [''] * 5); self.assertEqual(m.context(e.BY_ID['rewrite'], 'x', ''), '')
         m.data['notes'][0]['text'] = 'Zed'; self.assertEqual(e.Memory(os.path.join(STATE, 'new2.json')).data['notes'][0]['text'], '')
 
 
@@ -645,6 +678,44 @@ class TheShortcut(unittest.TestCase):
         file, e.KEY_FILE = e.KEY_FILE, os.path.join(STATE, 'first'); self.addCleanup(setattr, e, 'KEY_FILE', file)
         self.a.view = 'key'; self.a.save_key(self.a.turn, 'C' * 36); job, *args = self.a.jobs.get(timeout=5); job(*args)
         self.assertEqual(self.a.view, 'start'); self.assertTrue(self.a.said[-1]['first'])
+
+
+class ThePageToFillIt(unittest.TestCase):
+    ANSWER = 'REDRAFTED MEMORY\n## NAMES\n- Zed\n- Northwind\n## HOW I WRITE\n- Short\n- Salary talk is formal\n## WHO I WRITE TO\n## LANGUAGES\n## WRITING TO AI\nEND'
+
+    def setUp(self):
+        a = self.a = app.App(); a.memory = memory(); a.said = []; a.clip = self
+        a.show = lambda view, data, near_pointer=False: (setattr(a, 'view', view), a.said.append(data)); a.js = lambda name, *args: a.said.append((name, *args)); a.size = lambda *x: None
+        self.copied = self.ANSWER; a.open_fill(); self.before = [dict(n) for n in a.memory.data['notes']]
+    def text(self): return self.copied
+    def put_text(self, text, private=True): self.copied, self.private = text, private; return True
+    def paste(self): self.a.read_answer(self.a.turn); return self.a.said[-1]
+    def now(self): return {n['id']: n['text'] for n in e.Memory(self.a.memory.path).data['notes']}
+
+    def test_the_prompt_is_copied_like_any_text(self):
+        self.assertTrue(app.Api(self.a).copy_prompt()); self.assertEqual((self.copied, self.private), (app.fill.ASK, False))
+        self.assertIn('still the prompt', self.paste()[1]); self.assertEqual(self.a.memory.data['notes'], self.before)
+
+    def test_paste_shows_what_is_new(self):
+        d = self.paste(); self.assertEqual([(x['title'], x['text'], bool(x['why'])) for x in d['lines']], [('Names', 'Zed', False), ('How you write', 'Short', False), ('How you write', 'Salary talk is formal', True)])
+        self.assertEqual(d['empty'], ['Who you write to', 'Languages', 'When you write to AI']); self.assertEqual(self.a.memory.data['notes'], self.before)
+
+    def test_only_the_ticked_lines_are_added(self):
+        self.paste(); self.a.save_fill(self.a.turn, [1, 0, 0, 99, -1]); self.assertIn('Zed', self.now()['names']); self.assertEqual(self.now()['style'], 'Short')
+        self.assertEqual((self.a.view, self.a.said[-1]['filled']), ('memory', 2)); self.a.undo_fill(); self.assertEqual(self.a.memory.data['notes'], self.before); self.assertEqual(self.a.said[-1]['filled'], 0)
+
+    def test_an_old_page_or_no_tick_adds_nothing(self):
+        self.paste(); self.a.save_fill(self.a.turn - 1, [0]); self.a.save_fill(self.a.turn, []); self.assertEqual(self.a.memory.data['notes'], self.before)
+        self.a.open_memory(); self.a.save_fill(self.a.turn, [0]); self.a.read_answer(self.a.turn); self.assertEqual(self.a.memory.data['notes'], self.before); self.assertEqual(self.a.view, 'memory')
+
+    def test_nothing_new_and_wrong_text(self):
+        self.copied = 'REDRAFTED MEMORY\n## NAMES\n- northwind\nEND'; self.assertIn('already', self.paste()[1])
+        self.copied = 'a secret note'; self.assertIn('not look like', self.paste()[1]); self.assertEqual(self.a.view, 'fill')
+
+    def test_the_log_holds_no_line(self):
+        e.log.disabled = False; self.addCleanup(setattr, e.log, 'disabled', True)
+        with self.assertLogs('rewrite', 'INFO') as said: self.paste(); self.a.save_fill(self.a.turn, [0, 1])
+        for word in ('Zed', 'Short', 'Salary'): self.assertNotIn(word, str(said.output))
 
 
 class RecentRewrites(unittest.TestCase):

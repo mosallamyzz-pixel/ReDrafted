@@ -51,7 +51,7 @@
     <div class="step"><b>2</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites. Ctrl+Z undoes it.</span></div>
     <div class="step"><b>3</b><span>Your rewrites are not kept, unless you turn that on under Memory.</span></div>
   </div>
-  <div class="act"><button id="sdone" class="btn">Done</button><button id="smem" class="btn ghost">Add names and style</button></div>
+  <div class="act"><button id="sdone" class="btn">Done</button><button id="smem" class="btn ghost">Fill its memory from your AI</button></div>
   <p class="small">ReDrafted sits by the clock. If you don't see it, click the ^ arrow there. It is in the Start menu too. Right-click the icon for your keys, this shortcut and Exit.</p>
 </section>
 
@@ -62,8 +62,22 @@
   <div class="act"><button id="uyes" class="btn"></button><button id="ulater" class="btn ghost">Later</button><button id="usite" class="textlink"><span>Open the download page</span></button></div>
 </section>
 
+<section id="fill" hidden>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Memory</p><h2 id="ftitle"></h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <div id="fsteps">
+    <div class="step"><b>1</b><span>Copy the prompt. It says nothing about you.</span><button id="fcopy" class="btn">Copy prompt</button></div>
+    <div class="step"><b>2</b><span>Send it to the AI you use most, such as ChatGPT, Claude or Gemini. Then copy its answer.</span></div>
+    <div class="step"><b>3</b><span>Come back here and paste it. You choose what is kept.</span><button id="fpaste" class="btn ghost">Paste answer</button></div>
+  </div>
+  <div id="flines"></div>
+  <p id="fnote" role="status"></p>
+  <div class="act" id="fact"><button id="fsave" class="btn"></button><button id="fback" class="btn ghost">Cancel</button></div>
+  <p class="small" id="fsmall">The answer stays on this PC. What you keep goes along with your rewrites to the AI service that does them.<button id="fhand" class="textlink"><span>Write it yourself</span></button></p>
+</section>
+
 <section id="memory" hidden>
   <header class="head pywebview-drag-region"><div><p class="eyebrow">Memory</p><h2>What it knows about you.</h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <div class="note line" id="fillrow"><span></span><button id="undofill" class="textlink"><span>Undo</span></button><button id="openfill" class="textlink"><span></span></button></div>
   <div id="notes"></div>
   <div class="note"><div class="line"><b>Recent rewrites</b><button id="keep" class="textlink"><span></span></button><button id="clear" class="textlink"><span>Clear</span></button></div><p id="recent"></p></div>
   <form id="add" class="note"><input id="addtext" dir="auto" autocomplete="off" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn">Save</button></form>

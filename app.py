@@ -8,6 +8,7 @@ from ctypes import wintypes as w
 import webview
 
 import engine
+import fill
 import keyfile
 import update
 import win
@@ -22,7 +23,7 @@ GET_KEY = dict(gemini='https://aistudio.google.com/apikey', groq='https://consol
 FIX = {('gemini', 'cap'): ('Raise cap', 'https://aistudio.google.com/spend'), ('groq', 'cap'): ('Billing', 'https://console.groq.com/settings/billing'),
        ('openrouter', 'cap'): ('Add credit', 'https://openrouter.ai/settings/credits'), ('openrouter', 'privacy'): ('Allow', 'https://openrouter.ai/settings/privacy')}
 STOP = os.path.join(STATE, 'STOP')
-WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420, update=420)
+WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420, update=420, fill=420)
 # Here Ctrl+C may stop a program and a pasted line may run as a command: read what is selected, never press a key.
 HANDS_OFF = {'mintty.exe', 'putty.exe', 'code.exe', 'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe'}
 # Here "AI prompt" is the one Enter picks. A web chat that is named after its subject only cannot be recognised; key 1 works everywhere.
@@ -88,6 +89,11 @@ class Api:
     def switch_(self, name, on): self._app.jobs.put((self._app.switch, str(name), bool(on)))
     def save_note(self, note, text): self._app.jobs.put((self._app.save_note, str(note), str(text)))
     def add_note(self, text): self._app.jobs.put((self._app.add_note, str(text)))
+    def open_fill(self): self._app.jobs.put((self._app.open_fill,))
+    def copy_prompt(self): return self._app.clip.put_text(fill.ASK, private=False)
+    def read_answer(self): self._app.jobs.put((self._app.read_answer, self._app.turn))
+    def save_fill(self, picked): self._app.jobs.put((self._app.save_fill, self._app.turn, [int(i) for i in picked]))
+    def undo_fill(self): self._app.jobs.put((self._app.undo_fill,))
     def clear_recent(self): self._app.jobs.put((self._app.clear_recent,))
     def get_key(self, who): GET_KEY.get(str(who)) and os.startfile(GET_KEY[str(who)])
     def fix_key(self, tail): self._app.fix_key(str(tail))
@@ -114,6 +120,7 @@ class App:
         self.editable, self.option, self.turns = False, None, []
         self.beat = self.job = 0
         self.news, self.updating = None, False           # a newer version, as update.read() gives it
+        self.offered = []                                # the lines from the user's own AI that are on the page now
         self.combo = self.memory.data['shortcut']
         try:
             self.keys = win.shortcut(self.combo)
@@ -491,7 +498,7 @@ class App:
     def open_memory(self, added=False):
         self.turn += 1
         d = self.memory.data
-        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added), near_pointer=not self.view)
+        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added, filled=self.memory.last if self.memory.before is not None else 0), near_pointer=not self.view)
 
     def switch(self, name, on):
         if name in ('on', 'around', 'keep'):
@@ -499,14 +506,10 @@ class App:
             self.memory.save()
 
     def save_note(self, note, text):
-        notes = self.memory.data['notes']
-        for n in notes:
-            if n['id'] == note:
-                n['text'] = text.strip()
-        self.memory.data['notes'] = [n for n in notes if n['text'] or n['id'] != 'added']
-        self.memory.save()
+        self.memory.change(note, text)
 
     def add_note(self, text):
+        self.memory.before = None                        # Undo would take this line away too
         notes = self.memory.data['notes']
         mine = next((n for n in notes if n['id'] == 'added'), None)
         if mine:
@@ -515,6 +518,43 @@ class App:
             notes.append(dict(id='added', title='Added by you', use='any', text=text.strip()))
         self.memory.save()
         self.open_memory(added=True)
+
+    # ---- the page to fill it from the user's own AI (work thread)
+
+    def open_fill(self):
+        self.turn += 1
+        self.offered = []
+        self.show('fill', dict(lines=None), near_pointer=not self.view)
+
+    def read_answer(self, turn):
+        if turn != self.turn or self.view != 'fill':
+            return
+        titles = {n['id']: n['title'] for n in engine.BLANK}
+        try:
+            found = fill.read(self.clip.text())
+            lines = fill.offer(found, self.memory.data['notes'])
+            if not lines:
+                raise Problem('Everything in this answer is already in your memory.')
+        except Problem as e:
+            log.info('the answer of their AI was not used')
+            return self.size('fill', self.js('fnote', str(e), True))
+        log.info('the answer of their AI has %d new lines, %d of them without a tick', len(lines), sum(bool(x['why']) for x in lines))
+        self.turn += 1
+        self.offered = lines
+        self.show('fill', dict(lines=[{**x, 'title': titles[x['box']]} for x in lines], empty=[titles[b] for b, _ in fill.BOXES if not found[b]]))
+
+    def save_fill(self, turn, picked):
+        """The page sends numbers, never text: only what was read from the answer can be added."""
+        lines = [x for i, x in enumerate(self.offered) if i in picked]
+        if turn != self.turn or self.view != 'fill' or not lines:
+            return
+        self.offered = []
+        log.info('%d lines added to the memory', self.memory.add(lines))
+        self.open_memory()
+
+    def undo_fill(self):
+        self.memory.undo()
+        self.open_memory()
 
     def clear_recent(self):
         self.memory.data['recent'] = []

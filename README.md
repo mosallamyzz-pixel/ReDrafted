@@ -20,6 +20,15 @@ From version 1.7 on it tells you when a new version is out, with what changed an
 
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
 
+## Memory
+ReDrafted writes more like you when it knows your names, your style and who you write to. The AI you already use may know that. On the Memory page, choose **Fill it from your AI**:
+
+1. Copy the prompt. It is the same for everyone and says nothing about you.
+2. Send it to ChatGPT, Claude, Gemini or another AI, and copy its answer.
+3. Paste the answer and tick what to keep.
+
+Only new lines are offered, and your own notes stay as they are. Lines that look private come without a tick. Undo takes the added lines out again, until you edit a note or restart. You can also write everything yourself.
+
 ## What it checks
 A reply is only used when it passes these checks. Otherwise the AI is asked again, and if no reply is safe your text stays as it was.
 
@@ -40,6 +49,8 @@ It needs your own API key from [Gemini](https://aistudio.google.com/apikey), [Gr
 
 ## Privacy
 The selected text, your memory notes and, if you keep recent rewrites, up to 3 related ones go to the AI service that answers. "Read the text around it" is off by default; when it is on, up to 2,500 characters before the selection go along too. Free plans may use what you send to improve their products, so keep passwords and confidential text out.
+
+When you fill the memory from your own AI, ReDrafted does not contact that AI: you copy and paste. The prompt asks it to leave private things out, but check the lines before you keep them.
 
 The memory (names, how you write) is kept as plain text in a file on your PC and can be read, changed or turned off in the app. Your last 20 rewrites are only kept there when you turn that on. The log never contains your text.
 
@@ -65,6 +76,7 @@ The version number is in `update.py`. This makes `share\ReDrafted Setup.exe`, wh
 ## Tests
 ```powershell
 python tests/test_engine.py
+python tests/test_fill.py
 ```
 
 They run offline and do not touch your keys or your memory.
@@ -75,6 +87,7 @@ They run offline and do not touch your keys or your memory.
 | `app.py` | The program: popup, tray icon, shortcut |
 | `engine.py` | Options, memory, AI services, checks on replies |
 | `prompts.py` | The instruction and checks for AI prompt |
+| `fill.py` | The prompt for your own AI, and reading its answer |
 | `keyfile.py` | Saves the keys, encrypted |
 | `win.py`, `uia.py` | Keys, clipboard and windows; reading the selection |
 | `ui/` | The popup and the pages |

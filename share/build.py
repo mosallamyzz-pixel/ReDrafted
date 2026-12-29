@@ -9,7 +9,7 @@ with open(os.path.join(ROOT, 'update.py'), encoding='utf-8') as f:
     VERSION = re.search(r"^VERSION = '([\d.]+)'", f.read(), re.M)[1]
 SITE, NAME = sysconfig.get_paths()['purelib'], 'ReDrafted'
 CSC = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-APP = ['app.py', 'engine.py', 'keyfile.py', 'prompts.py', 'uia.py', 'update.py', 'win.py', 'ui']
+APP = ['app.py', 'engine.py', 'fill.py', 'keyfile.py', 'prompts.py', 'uia.py', 'update.py', 'win.py', 'ui']
 LIBS = ['webview', 'clr_loader', 'pythonnet', 'cffi', 'pycparser', 'proxy_tools', 'clr.py', 'bottle.py', 'typing_extensions.py', '_cffi_backend.cp312-win_amd64.pyd']
 PYD = ['_asyncio', '_bz2', '_ctypes', '_decimal', '_elementtree', '_hashlib', '_lzma', '_multiprocessing', '_overlapped', '_queue', '_socket', '_ssl', '_uuid', '_wmi', '_zoneinfo', 'pyexpat', 'select', 'unicodedata']
 DLL = ['libcrypto-3.dll', 'libssl-3.dll', 'libffi-8.dll']
