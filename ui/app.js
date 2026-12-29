@@ -1,11 +1,11 @@
-// The three views. Python calls show() and failed(); everything else goes to Python through pywebview.api.
+// The views. Python calls show() and failed(); everything else goes to Python through pywebview.api.
 const $ = id => document.getElementById(id), api = () => window.pywebview.api;
 let view = '', at = 1, busy = false, writing = false, options = [], around = false, memoryOn = true, slow = 0;
 
 function show(name, d) {
   view = name;
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== name;
-  ({ popup, result, memory, key })[name](d);
+  ({ popup, result, memory, key, start })[name](d);
   return Math.ceil($(name).getBoundingClientRect().height);
 }
 
@@ -49,6 +49,7 @@ $('openmem').onclick = () => api().open_memory();
 $('openkeys').onclick = () => api().open_key();
 
 document.addEventListener('keydown', e => {
+  if (view === 'start' && recording) return record(e);
   if (e.key === 'Escape') { e.preventDefault(); return close_(); }
   if (view !== 'popup' || busy || e.isComposing) return;
   const typed = $('ask').value.trim(), digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -58,7 +59,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark((at + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length); }
   else if (digit && !typed && !e.shiftKey && !e.ctrlKey && !e.altKey && options[digit[1] - 1]) { e.preventDefault(); pick(digit[1] - 1); }
 });
-function close_() { flush(); api().close(); }
+function close_() { recording = false; clearTimeout(waiting); flush(); api().close(); }
 for (const x of document.querySelectorAll('.x')) x.onclick = close_;
 
 // ---- a result
@@ -120,7 +121,7 @@ function blocks(text) {
 
 // ---- the page for the keys
 function key(d) {
-  busy = false; $('kadd').hidden = false; $('kdone').hidden = true;
+  busy = false; 
   const n = d.keys.length;
   $('ktitle').textContent = n > 1 ? 'Your keys.' : n ? 'Your key.' : 'Add your key.';
   $('kwhy').hidden = !n; keyRows(d.keys);
@@ -149,12 +150,40 @@ $('kform').onsubmit = async e => {
   $('kin').value = k; $('ksave').textContent = 'Save'; busy = true; $('kin').disabled = $('ksave').disabled = true;
   knote('Checking it…'); api().save_key(k);
 };
-function saved(hot) {
-  busy = false; $('kin').value = ''; $('kadd').hidden = true; $('keys').replaceChildren(); $('kdone').hidden = false; $('ktaken').hidden = hot;
-  $('ktitle').textContent = 'Ready.'; $('kclose').focus();
-  return Math.ceil($('key').getBoundingClientRect().height);
+
+// ---- the page to try the shortcut. Another program can take the keys without Windows noticing, so only a press that arrives counts.
+let recording = false, waiting = 0, combo = '', held = true;
+function start(d) {
+  busy = false; $('stitle').textContent = d.first ? 'Ready. Try it once.' : 'Your shortcut.';
+  $('sfirst').hidden = $('smem').hidden = !d.first; $('sfirst').lastElementChild.hidden = d.keep;
+  held = d.hot; combo = d.shortcut; now();
 }
-$('kclose').onclick = close_; $('kmem').onclick = () => api().open_memory();
+function now() { return held ? tryIt(combo) : refused(`Another program is using ${combo}. Choose another one.`, combo, false); }
+function snote(t, how = '') { $('snote').textContent = t; $('snote').className = how; return Math.ceil($('start').getBoundingClientRect().height); }
+function keysAre(name) { recording = false; clearTimeout(waiting); combo = name; $('skeys').textContent = name.replaceAll('+', ' + '); $('schange').firstChild.textContent = 'Change'; }
+function tryIt(name) {
+  keysAre(name);
+  waiting = setTimeout(() => snote('If you pressed it and nothing changed here, another program is taking it. Choose Change and pick another one.', 'bad'), 10000);
+  return snote('Press it now, to see if it gets here.');
+}
+function chosen(name) { held = true; return tryIt(name); }
+function heard() { keysAre(combo); return snote('It works.', 'ok'); }
+function refused(why, name, hot) { held = hot; keysAre(name); return snote(why, 'bad'); }
+function record(e) {
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Escape') { now(); return; }
+  const down = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean), m = /^(?:Key([A-Z])|Digit([0-9])|(Space)|(F\d+))$/.exec(e.code);
+  $('skeys').textContent = [...down, m ? m[1] || m[2] || m[3] || m[4] : '…'].join(' + ');
+  if (!m || e.metaKey || e.repeat) return;
+  recording = false; clearTimeout(waiting); api().set_shortcut([...down, m[1] || m[2] || m[3] || m[4]].join('+'));
+}
+$('schange').onclick = () => {
+  if (recording) { now(); return; }
+  clearTimeout(waiting); recording = true; $('skeys').textContent = '…'; $('schange').firstChild.textContent = 'Cancel'; $('schange').blur();
+  snote('Press the keys you want, for example Ctrl + Shift + E.');
+  waiting = setTimeout(() => snote('Nothing yet. If you pressed something, another program is taking it. Try a different one.', 'bad'), 10000);
+};
+$('sdone').onclick = close_; $('smem').onclick = () => api().open_memory();
 
 // ---- the memory page
 function memory(d) {
@@ -166,11 +195,18 @@ function memory(d) {
     box.append(b, t); return box;
   }));
   document.querySelectorAll('#notes textarea').forEach(grow);
-  $('recent').textContent = d.recent ? `${d.recent} kept on this PC. Only related ones go along with a rewrite.` : 'None yet. They are added as you rewrite.';
+  keeping = d.keep; kept = d.recent; recentRow();
   $('clear').hidden = !d.recent; $('addtext').value = '';
   $('notes').scrollTop = d.added ? 1e6 : 0;
   memorySwitch();
 }
+let keeping = false, kept = 0;
+function recentRow() {
+  $('keep').firstChild.textContent = keeping ? 'Turn off' : 'Turn on';
+  $('recent').textContent = !keeping ? (kept ? `Off. ${kept} from before are still on this PC, but not used.` : 'Off, so nothing is kept. Turn it on to keep your last 20 on this PC, so new ones match your wording. They are saved as plain text.')
+    : kept ? `${kept} kept on this PC. Only related ones go along with a rewrite.` : 'None yet. They are added as you rewrite.';
+}
+$('keep').onclick = () => { flush(); keeping = !keeping; recentRow(); api().switch_('keep', keeping); };
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function save(t) { if (t.value !== t.saved) { t.saved = t.value; api().save_note(t.dataset.id, t.value); } }
 function flush() { document.querySelectorAll('#notes textarea').forEach(save); }
@@ -178,4 +214,4 @@ function memorySwitch() { $('memswitch').querySelector('i').classList.toggle('on
 $('memswitch').onclick = () => { memoryOn = !memoryOn; memorySwitch(); api().switch_('on', memoryOn); };
 $('clear').onclick = () => { flush(); api().clear_recent(); };
 $('add').onsubmit = e => { e.preventDefault(); const t = $('addtext').value.trim(); if (t) { flush(); api().add_note(t); } };
-function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin' }[name]; $(el).focus({ preventScroll: true }); return true; }
+function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin', start: 'sbox' }[name]; $(el).focus({ preventScroll: true }); return true; }

@@ -41,20 +41,24 @@
     <p id="knote" role="status"></p>
     <p class="small">Keys stay on this PC, locked to your Windows account. What you rewrite goes to the service that answers. Free plans may use it to improve their products, so keep passwords and confidential text out.</p>
   </div>
-  <div id="kdone" hidden>
-    <div class="step"><b>1</b><span>Select text in any program.</span></div>
-    <div class="step"><b>2</b><span>Press Ctrl+Space.</span></div>
-    <div class="step"><b>3</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites. Ctrl+Z undoes it.</span></div>
-    <p id="ktaken" class="small bad">Another program is using Ctrl+Space right now. Close it or change its shortcut, and this one starts working by itself.</p>
-    <div class="act"><button id="kclose" class="btn">Done</button><button id="kmem" class="btn ghost">Add names and style</button></div>
-    <p class="small">It sits by the clock. Click the icon to change what it remembers about you; right-click it to add a second key or exit.</p>
+</section>
+
+<section id="start" hidden>
+  <header class="head pywebview-drag-region"><div><p class="eyebrow">Shortcut</p><h2 id="stitle"></h2></div><button class="x" aria-label="Close">&times;</button></header>
+  <div id="sbox" tabindex="-1"><b id="skeys"></b><button id="schange" class="textlink"><span></span></button><p id="snote" role="status"></p></div>
+  <div id="sfirst">
+    <div class="step"><b>1</b><span>Select text in any program and press the shortcut.</span></div>
+    <div class="step"><b>2</b><span>Press a number: 1 makes a message to an AI clearer, 2 fixes mistakes, 3 rewrites. Ctrl+Z undoes it.</span></div>
+    <div class="step"><b>3</b><span>Your rewrites are not kept, unless you turn that on under Memory.</span></div>
   </div>
+  <div class="act"><button id="sdone" class="btn">Done</button><button id="smem" class="btn ghost">Add names and style</button></div>
+  <p class="small">ReDrafted sits by the clock. If you don't see it, click the ^ arrow there. It is in the Start menu too. Right-click the icon for your keys, this shortcut and Exit.</p>
 </section>
 
 <section id="memory" hidden>
   <header class="head pywebview-drag-region"><div><p class="eyebrow">Memory</p><h2>What it knows about you.</h2></div><button class="x" aria-label="Close">&times;</button></header>
   <div id="notes"></div>
-  <div class="note"><div class="line"><b>Recent rewrites</b><button id="clear" class="textlink"><span>Clear</span></button></div><p id="recent"></p></div>
+  <div class="note"><div class="line"><b>Recent rewrites</b><button id="keep" class="textlink"><span></span></button><button id="clear" class="textlink"><span>Clear</span></button></div><p id="recent"></p></div>
   <form id="add" class="note"><input id="addtext" dir="auto" autocomplete="off" placeholder="Add something to remember" aria-label="Add something to remember"><button class="btn">Save</button></form>
   <button id="memswitch" class="line foot"><i class="dot"></i><span></span></button>
 </section>

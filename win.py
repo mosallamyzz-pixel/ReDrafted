@@ -9,6 +9,24 @@ MAGIC = 0x4D525754                                      # marks our own key pres
 CTRL, SHIFT, ALT, LWIN, RWIN, SPACE = 0x11, 0x10, 0x12, 0x5B, 0x5C, 0x20
 
 
+KEYS = {'Space': SPACE, **{chr(c): c for c in (*range(0x30, 0x3A), *range(0x41, 0x5B))}, **{f'F{n}': 0x6F + n for n in range(1, 25)}}
+
+
+def shortcut(name):
+    """(modifiers, key) of a shortcut such as Ctrl+Shift+E, the way Windows wants them. ValueError says why one is no good."""
+    *held, key = name.split('+')
+    flags = [dict(Alt=1, Ctrl=2, Shift=4).get(h) for h in held]
+    if key not in KEYS or None in flags or len(set(flags)) < len(flags):
+        raise ValueError('Use Ctrl, Alt or Shift with a letter, a number or Space. F1 to F12 also work.')
+    if name == 'Alt+F4':
+        raise ValueError('Alt+F4 closes programs. Choose another one.')
+    if key == 'Space' and not {1, 2} & set(flags):
+        raise ValueError('Hold Ctrl or Alt with Space.')
+    if len(key) == 1 and (len(flags) < 2 or not {1, 2} & set(flags)):
+        raise ValueError('With a letter or a number, hold two of Ctrl, Alt and Shift. One alone belongs to other programs.')
+    return sum(flags), KEYS[key]
+
+
 def sig(fn, res, *args):
     fn.restype, fn.argtypes = res, args
 
@@ -46,6 +64,8 @@ sig(u.CreateWindowExW, w.HWND, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *[ctypes.
 sig(u.RegisterClassW, w.ATOM, ctypes.POINTER(WNDCLASS))
 sig(u.FindWindowW, w.HWND, w.LPCWSTR, w.LPCWSTR)
 sig(u.PostMessageW, w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+sig(u.SendMessageW, LRESULT, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+sig(u.UnregisterHotKey, w.BOOL, w.HWND, ctypes.c_int)
 sig(u.RegisterHotKey, w.BOOL, w.HWND, ctypes.c_int, w.UINT, w.UINT)
 sig(u.SetTimer, PTR, w.HWND, PTR, w.UINT, w.LPVOID)
 sig(u.SendInput, w.UINT, w.UINT, ctypes.c_void_p, ctypes.c_int)
@@ -102,10 +122,10 @@ def press(*chords):
     u.SendInput(len(seq), arr, ctypes.sizeof(INPUT))
 
 
-def released(wait=1.0):
+def released(key=SPACE, wait=1.0):
     """Wait until the shortcut's own keys are up, so they do not mix with ours."""
     end = time.time() + wait
-    while any(u.GetAsyncKeyState(k) & 0x8000 for k in (CTRL, SHIFT, ALT, LWIN, RWIN, SPACE)):
+    while any(u.GetAsyncKeyState(k) & 0x8000 for k in (CTRL, SHIFT, ALT, LWIN, RWIN, key)):
         if time.time() > end:
             return False
         time.sleep(0.01)

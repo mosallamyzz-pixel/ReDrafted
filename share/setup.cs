@@ -73,7 +73,7 @@ static class Setup {
         using (var k = Registry.CurrentUser.CreateSubKey(Run)) k.SetValue(Name, "\"" + Exe + "\" " + q);
         object l = Shortcut();
         Action<string, string> set = (n, v) => l.GetType().InvokeMember(n, BindingFlags.SetProperty, null, l, new object[] { v });
-        set("TargetPath", Exe); set("Arguments", q + " --open"); set("WorkingDirectory", Dir); set("IconLocation", Path.Combine(Dir, "app", "ui", "mark.ico")); set("Description", "Select text, then press Ctrl+Space");
+        set("TargetPath", Exe); set("Arguments", q + " --open"); set("WorkingDirectory", Dir); set("IconLocation", Path.Combine(Dir, "app", "ui", "mark.ico")); set("Description", "Rewrite the text you select");
         l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
         long size = 0; foreach (var f in new DirectoryInfo(Dir).GetFiles("*", SearchOption.AllDirectories)) size += f.Length;
         using (var k = Registry.CurrentUser.CreateSubKey(Entry)) {
@@ -143,7 +143,7 @@ static class Setup {
             busy = false; go.Enabled = also.Enabled = true; go.Text = Verb;
             if (bad != null) { var st = bad as Stop; words.Text = st != null ? st.Message : "It did not work: " + bad.Message; words.ForeColor = Bad; if (st != null && st.Link != null) { link.Tag = st.Link; link.Visible = true; } go.Text = "Try again"; return; }
             if (Done == null && !File.Exists(Path.Combine(Data, "gemini.key"))) { Close(); return; }       // the app's own page for the key is open now
-            over = true; also.Visible = false; words.Text = Done ?? "Version " + Version + " is running. Select text and press Ctrl+Space."; go.Text = "Close";
+            over = true; also.Visible = false; words.Text = Done ?? "Version " + Version + " is running. Select text and press your shortcut: Ctrl+Space, unless you changed it."; go.Text = "Close";
         }
     }
 }

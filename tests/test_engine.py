@@ -602,6 +602,76 @@ class KeysPage(unittest.TestCase):
         self.assertIn('already here', said[-1][1])
 
 
+class TheShortcut(unittest.TestCase):
+    """On a new laptop another program swallowed Ctrl+Space, and the app said it was ready."""
+    def setUp(self):
+        a = self.a = app.App(); a.said, a.free = [], True
+        a.memory.path = os.path.join(STATE, f'short-{id(self)}.json')
+        a.show = lambda view, data, near_pointer=False: (setattr(a, 'view', view), a.said.append(data))
+        a.js = lambda name, *args: a.said.append((name, *args)); a.size = lambda *x: None; a.tray = lambda *x: True
+        a.close = lambda: a.said.append('closed')
+        a.rebind = lambda: a.free
+
+    def test_which_keys_may_be_chosen(self):
+        for name, keys in (('Ctrl+Space', (2, 0x20)), ('Ctrl+Shift+E', (6, 0x45)), ('Ctrl+Alt+1', (3, 0x31)), ('F9', (0, 0x78)), ('Alt+Space', (1, 0x20))):
+            self.assertEqual(app.win.shortcut(name), keys)
+        for name in ('', 'E', 'Shift+E', 'Ctrl+C', 'Ctrl+V', 'Alt+F4', 'Space', 'Shift+Space', 'Ctrl', 'Ctrl+Tab', 'Win+E', 'Hyper+Ctrl+E'):
+            with self.subTest(name), self.assertRaises(ValueError): app.win.shortcut(name)
+
+    def test_a_press_on_its_page_counts_as_the_proof(self):
+        self.a.open_start(); real, app.win.front = app.win.front, lambda: (self.a.form, 'x'); self.addCleanup(setattr, app.win, 'front', real)
+        self.a.open(); self.assertEqual(self.a.said[-1], ('heard',)); self.assertNotIn('closed', self.a.said)
+        self.a.view = 'memory'; self.a.open(); self.assertEqual(self.a.said[-1], 'closed')
+
+    def test_a_new_one_is_kept_and_named_everywhere(self):
+        self.a.open_start(); self.a.set_shortcut(self.a.turn, 'Ctrl+Shift+E')
+        self.assertEqual((self.a.combo, self.a.keys), ('Ctrl+Shift+E', (6, 0x45))); self.assertIn('Ctrl+Shift+E', str(self.a.said[-1]))
+        self.assertEqual(e.Memory(self.a.memory.path).data['shortcut'], 'Ctrl+Shift+E'); self.assertIn('Ctrl+Shift+E', self.a.tip())
+
+    def test_one_that_is_taken_or_no_good_changes_nothing(self):
+        self.a.open_start(); self.a.free = False; self.a.set_shortcut(self.a.turn, 'Ctrl+Shift+E')
+        self.assertEqual(self.a.combo, 'Ctrl+Space'); self.assertIn('already uses', str(self.a.said[-1]))
+        self.a.free = True; self.a.set_shortcut(self.a.turn, 'Ctrl+C'); self.assertEqual(self.a.combo, 'Ctrl+Space'); self.assertFalse(os.path.exists(self.a.memory.path))
+
+    def test_a_damaged_setting_falls_back(self):
+        real = e.Memory.load
+        def load(m): real(m); m.data['shortcut'] = 'Ctrl+Banana'
+        e.Memory.load = load; self.addCleanup(setattr, e.Memory, 'load', real)
+        self.assertEqual(app.App().combo, 'Ctrl+Space')
+
+    def test_the_first_key_leads_to_the_try_out(self):
+        real, e.Gemini.check = e.Gemini.check, lambda *x: None; self.addCleanup(setattr, e.Gemini, 'check', real)
+        file, e.KEY_FILE = e.KEY_FILE, os.path.join(STATE, 'first'); self.addCleanup(setattr, e, 'KEY_FILE', file)
+        self.a.view = 'key'; self.a.save_key(self.a.turn, 'C' * 36); job, *args = self.a.jobs.get(timeout=5); job(*args)
+        self.assertEqual(self.a.view, 'start'); self.assertTrue(self.a.said[-1]['first'])
+
+
+class RecentRewrites(unittest.TestCase):
+    """A new user is not surprised by a file with what they wrote."""
+    def test_a_new_user_starts_without(self):
+        m = e.Memory(os.path.join(STATE, 'fresh.json')); self.assertFalse(m.data['keep']); self.assertTrue(memory().data['keep'])
+
+    def test_off_keeps_and_uses_nothing(self):
+        old = dict(at=time.time(), app='olk.exe', option='Rewrite', text='Kindly confirm the padding delivery for the climbing wall.')
+        self.assertNotIn('padding', run('rewrite', 'is the climbing wall delivery ok', 'Is the climbing wall delivery OK?', mem=memory([old], keep=False))[1].systems[0])
+        a = app.App(); a.memory = memory(keep=False); a.option = e.BY_ID['rewrite']; a.remember('text'); self.assertEqual(a.memory.data['recent'], [])
+        a.memory.data['keep'] = True; a.remember('text'); self.assertEqual(len(a.memory.data['recent']), 1)
+        a.switch('keep', False); self.assertFalse(e.Memory(a.memory.path).data['keep'])
+
+
+class SmallThings(unittest.TestCase):
+    def test_a_digit_stays_a_digit(self):
+        for src, out, want in (('dont forget the 2 invoices', 'Do not forget the two invoices.', 'Do not forget the 2 invoices.'), ('the 4 machines', 'The four machines', 'The 4 machines'),
+                               ('the two machines', 'The two machines', 'The two machines'), ('2 of the two boxes', 'two of the two boxes', 'two of the two boxes'),
+                               ('fix 1 thing', 'Fix one thing', 'Fix one thing'), ('2 boxes came', 'Two boxes came', 'Two boxes came')):
+            with self.subTest(src): self.assertEqual(e.keep_digits(src, out), want)
+
+    def test_the_log_line_of_a_key_has_no_gap(self):
+        a = app.App(); a.option = dict(name='New key'); a.view = 'key'
+        with self.assertLogs('rewrite', 'INFO') as got: e.log.disabled = False; a.answered(a.turn, None, None, False, lambda out: None, 1.0)
+        e.log.disabled = True; self.assertIn('New key, 1.0s', got.output[0])
+
+
 class GeminiFailures(unittest.TestCase):
     def ai(self, **script):
         g = e.Gemini(); g.keys, g.asked = ['key'], []

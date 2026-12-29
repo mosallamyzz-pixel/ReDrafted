@@ -95,6 +95,23 @@ class Range(Com):
         oleaut.VariantClear(ctypes.byref(v))
         return kind == 11 and value != 0                 # 11: a yes/no value
 
+    def mixed(self):
+        """True when a part of it is bold, italic or underlined and the rest is not. Pasted text cannot keep that."""
+        core, varies = ctypes.WinDLL('UIAutomationCore'), P()
+        core.UiaGetReservedMixedAttributeValue(ctypes.byref(varies))
+        for attribute in (40007, 40014, 40030):          # weight, italic, underline
+            v = (ctypes.c_byte * 24)()
+            try:
+                self.call(9, attribute, ctypes.byref(v), types=(I, P))
+            except Gone:
+                return False
+            kind = ctypes.cast(v, ctypes.POINTER(ctypes.c_ushort))[0]
+            found = ctypes.cast(ctypes.byref(v, 8), ctypes.POINTER(P))[0]
+            oleaut.VariantClear(ctypes.byref(v))
+            if kind == 13 and found == varies.value:     # 13: an object, here the one that stands for "it varies"
+                return True
+        return False
+
     def widen(self, characters):
         """Move the start back, to take in the text before it."""
         return self.get(14, START, 0, -characters, types=(I, I, I), out=I)

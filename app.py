@@ -1,4 +1,4 @@
-"""ReDrafted: select text anywhere, press Ctrl+Space, pick what to do with it.
+"""ReDrafted: select text anywhere, press Ctrl+Space (or the shortcut you chose), pick what to do with it.
 
 Nothing happens until the shortcut is pressed. Start: app.py --open. Stop: app.py --quit, or Exit in the tray menu.
 Four threads: the window (pywebview, main), the shortcut and tray (hear), the hands that read and paste (work), and one per request to the AI."""
@@ -12,7 +12,7 @@ import keyfile
 import win
 from engine import HERE, HINTS, STATE, BY_ID, CUSTOM, OPTIONS, PROVIDERS, WRITE, Gemini, Memory, NoKey, Problem, Writer, arabic_share, mine, plain
 from uia import UIA
-from win import CTRL, SPACE, Clipboard, ClipboardBusy, u
+from win import CTRL, Clipboard, ClipboardBusy, u
 
 NAME, CLASS, BORN = 'ReDrafted', 'ReDrafted', time.time()
 TASK = mine and mine.TASK                                # without a task it starts at sign-in and restarts itself
@@ -21,7 +21,7 @@ GET_KEY = dict(gemini='https://aistudio.google.com/apikey', groq='https://consol
 FIX = {('gemini', 'cap'): ('Raise cap', 'https://aistudio.google.com/spend'), ('groq', 'cap'): ('Billing', 'https://console.groq.com/settings/billing'),
        ('openrouter', 'cap'): ('Add credit', 'https://openrouter.ai/settings/credits'), ('openrouter', 'privacy'): ('Allow', 'https://openrouter.ai/settings/privacy')}
 STOP = os.path.join(STATE, 'STOP')
-WIDTH = dict(popup=304, result=480, memory=420, key=420)
+WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420)
 # Here Ctrl+C may stop a program and a pasted line may run as a command: read what is selected, never press a key.
 HANDS_OFF = {'mintty.exe', 'putty.exe', 'code.exe', 'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe'}
 # Here "AI prompt" is the one Enter picks. A web chat that is named after its subject only cannot be recognised; key 1 works everywhere.
@@ -93,6 +93,8 @@ class Api:
     def open_key(self): self._app.jobs.put((self._app.open_key,))
     def remove_key(self, tail): self._app.jobs.put((self._app.remove_key, self._app.turn, str(tail)))
     def paste_key(self): return keyfile.clean(self._app.clip.text())
+    def open_start(self): self._app.jobs.put((self._app.open_start,))
+    def set_shortcut(self, name): self._app.jobs.put((self._app.set_shortcut, self._app.turn, str(name)))
     def save_key(self, key): self._app.jobs.put((self._app.save_key, self._app.turn, str(key)))
 
 
@@ -108,6 +110,11 @@ class App:
         self.text = self.seen = ''                       # the selected text; the same as Windows describes it
         self.editable, self.option, self.turns = False, None, []
         self.beat = self.job = 0
+        self.combo = self.memory.data['shortcut']
+        try:
+            self.keys = win.shortcut(self.combo)
+        except ValueError:
+            self.combo, self.keys = 'Ctrl+Space', win.shortcut('Ctrl+Space')
         self.working = self.hot = self.icon = self.quitting = False
 
     # ---- the window
@@ -148,6 +155,9 @@ class App:
 
     def open(self):
         hwnd, exe = win.front()
+        if hwnd == self.form and self.view == 'start':   # pressed to try it: this is the only proof that it gets here
+            log.info('%s works', self.combo)
+            return self.js('heard')
         if hwnd == self.form:                            # the shortcut again: put it away
             return self.close()
         if self.view:
@@ -157,7 +167,7 @@ class App:
         self.turn += 1
         self.target, self.exe, self.text, self.seen, self.editable = hwnd, exe, '', '', False
         self.element = self.pattern = None
-        if not win.released():
+        if not win.released(self.keys[1]):
             return
         password, status, sel = False, '', None
         try:
@@ -183,6 +193,8 @@ class App:
         else:                                            # only a cursor
             self.editable = not self.read_only(sel)
         empty = not self.text.strip()
+        if sel and self.editable and not empty and not status and self.varies(sel):
+            status = 'Bold, italic or underline in it will be lost.'
         self.show('popup', dict(empty=empty, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
                                 options=[dict(id=o['id'], name=o['name'], hint=o.get('hint', ''), window=bool(o.get('window'))) for o in OPTIONS]), near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
@@ -195,6 +207,13 @@ class App:
             ai.warm()
         except OSError:
             pass                                         # the request itself says so if it cannot connect either
+
+    @staticmethod
+    def varies(sel):
+        try:
+            return sel.mixed()
+        except OSError:
+            return False
 
     @staticmethod
     def read_only(sel):
@@ -257,7 +276,7 @@ class App:
         if turn != self.turn:
             return log.info('answer dropped, the popup was closed')
         self.thinking = False
-        log.info('%s in %s, %.1fs%s', self.option['name'], self.exe, took, f': {trouble}' if trouble else '')
+        log.info('%s%s, %.1fs%s', self.option['name'], '' if self.view == 'key' else f' in {self.exe}', took, f': {trouble}' if trouble else '')
         if refused and self.view != 'key':
             return self.open_key(trouble)
         if trouble:
@@ -278,7 +297,7 @@ class App:
         self.result(out)
 
     def remember(self, out):
-        if self.memory.data['on'] and not self.option.get('prompt'):    # how he talks to an AI should not colour an email
+        if self.memory.data['on'] and self.memory.data['keep'] and not self.option.get('prompt'):    # how he talks to an AI should not colour an email
             self.memory.remember(out, self.exe, self.option['name'])
 
     def result(self, out, note=''):
@@ -317,7 +336,7 @@ class App:
 
     def paste(self, new):
         """Replace the selected text, keeping the blank space around it, then give the clipboard back. False: nothing was touched."""
-        if not win.bring(self.target) or not win.released() or not self.still_selected():
+        if not win.bring(self.target) or not win.released(self.keys[1]) or not self.still_selected():
             return False
         old = self.text
         lead, tail = old[:len(old) - len(old.lstrip())], old[len(old.rstrip()):] if old.strip() else ''
@@ -420,9 +439,41 @@ class App:
             ai, first = self.writer.ai, not self.writer.ai.keys
             ai.save_keys([*ai.keys, key])
             if first:
-                return self.size('key', self.js('saved', self.hot))
+                return self.open_start(first=True)
             self.open_key(f'Key {len(ai.keys)} is added. It steps in when another one stops.', good=True)
         self.think(check, then)
+
+    # ---- the page to try the shortcut and change it (work thread)
+
+    def open_start(self, first=False):
+        self.turn += 1
+        self.show('start', dict(first=first, shortcut=self.combo, hot=self.hot, keep=self.memory.data['keep']), near_pointer=not self.view)
+
+    def set_shortcut(self, turn, name):
+        """Windows accepts a shortcut even when another program swallows the keys, so the page asks for a press afterwards."""
+        if turn != self.turn or self.view != 'start':
+            return
+        old = self.combo, self.keys
+        try:
+            self.combo, self.keys = name, win.shortcut(name)
+            if not self.rebind():
+                raise ValueError(f'Another program already uses {name}. Choose another one.')
+        except ValueError as e:
+            self.combo, self.keys = old
+            self.rebind()
+            return self.size('start', self.js('refused', str(e), self.combo, self.hot))
+        self.memory.data['shortcut'] = name
+        self.memory.save()
+        log.info('shortcut is now %s', name)
+        self.tray(1)
+        self.size('start', self.js('chosen', name))
+
+    def register(self):
+        return bool(u.RegisterHotKey(self.hwnd, 1, self.keys[0] | 0x4000, self.keys[1]))
+
+    def rebind(self):
+        """Let go of the old shortcut and take the new one. Only the thread of the hidden window can do that."""
+        return bool(u.SendMessageW(self.hwnd, 0x8002, 0, 0))
 
     # ---- the memory page (work thread)
 
@@ -433,10 +484,10 @@ class App:
     def open_memory(self, added=False):
         self.turn += 1
         d = self.memory.data
-        self.show('memory', dict(on=d['on'], notes=[{**n, 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added), near_pointer=not self.view)
+        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added), near_pointer=not self.view)
 
     def switch(self, name, on):
-        if name in ('on', 'around'):
+        if name in ('on', 'around', 'keep'):
             self.memory.data[name] = on
             self.memory.save()
 
@@ -478,15 +529,19 @@ class App:
                 log.exception('in %s', getattr(job, '__name__', job))
             self.working = False
 
+    def tip(self):
+        return NAME + (f'\nSelect text, then {self.combo}' if self.hot else f'\nAnother program is using {self.combo}')
+
     def tray(self, action):
         n = win.NOTIFYICON(size=ctypes.sizeof(win.NOTIFYICON), hwnd=self.hwnd, id=1, flags=7, cb=0x8001, icon=self.picture)
-        n.tip = NAME + ('\nSelect text, then Ctrl+Space' if self.hot else '\nAnother program is using Ctrl+Space')
+        n.tip = self.tip()
         return win.shell.Shell_NotifyIconW(action, ctypes.byref(n))
 
     def menu(self):
         m, pt = u.CreatePopupMenu(), w.POINT()
         u.AppendMenuW(m, 0, 1, 'Memory')
         u.AppendMenuW(m, 0, 3, 'Keys')
+        u.AppendMenuW(m, 0, 4, 'Shortcut')
         u.AppendMenuW(m, 0x800, 0, None)
         u.AppendMenuW(m, 0, 2, 'Exit (stays off until you open it again)')
         u.GetCursorPos(ctypes.byref(pt))
@@ -497,6 +552,8 @@ class App:
             self.jobs.put((self.open_memory,))
         elif pick == 3:
             self.jobs.put((self.open_key,))
+        elif pick == 4:
+            self.jobs.put((self.open_start,))
         elif pick == 2:
             open(STOP, 'w').close()
             self.quit()
@@ -513,9 +570,9 @@ class App:
             self.away = 0
         if self.beat % 20 == 0:                          # put back anything Windows or another program took away
             had = self.hot
-            self.hot = self.hot or bool(u.RegisterHotKey(self.hwnd, 1, 2 | 0x4000, SPACE))
+            self.hot = self.hot or self.register()
             if self.hot != had:
-                log.info('Ctrl+Space ready')
+                log.info('%s ready', self.combo)
                 self.tray(1)
             self.icon = self.icon or bool(self.tray(0) or self.tray(1))
 
@@ -527,6 +584,10 @@ class App:
             if msg == 0x312:
                 self.jobs.put((self.open,))
                 return 0
+            if msg == 0x8002:
+                u.UnregisterHotKey(self.hwnd, 1)
+                self.hot = self.register()
+                return int(self.hot)
             if msg == 0x8001:
                 if lp == 0x202:
                     self.jobs.put((self.open_main,))
@@ -553,7 +614,7 @@ class App:
         self.hwnd = u.CreateWindowExW(0, CLASS, NAME, 0, 0, 0, 0, 0, None, None, wc.inst, None)
         self.clip = Clipboard(self.hwnd)
         self.picture = u.LoadImageW(None, os.path.join(HERE, 'ui', 'mark.ico'), 1, 0, 0, 0x50)
-        self.hot = bool(u.RegisterHotKey(self.hwnd, 1, 2 | 0x4000, SPACE))
+        self.hot = self.register()
         self.icon = bool(self.tray(0))
         u.SetTimer(self.hwnd, 1, 100, None)
         ready.set()
@@ -612,7 +673,7 @@ class App:
             self.hands = threading.Thread(target=self.work, daemon=True)
             self.hands.start()
             threading.Thread(target=self.watch, daemon=True).start()
-            log.info('started, Ctrl+Space %s', 'ready' if self.hot else 'taken, will keep trying')
+            log.info('started, %s %s', self.combo, 'ready' if self.hot else 'taken, will keep trying')
             if not self.has_key():
                 self.jobs.put((self.open_key,))
         except Exception:

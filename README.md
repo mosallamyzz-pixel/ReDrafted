@@ -2,6 +2,8 @@
 
 A small rewriting tool for Windows. Select text in almost any program, press **Ctrl+Space** and choose what to do with it. Nothing runs until you press the shortcut. It works in English and Arabic.
 
+Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks you to press it once, so you know it works, and you can choose another shortcut there or later: right-click the tray icon and choose Shortcut.
+
 | Key | Option | What it does |
 |---|---|---|
 | 1 | AI prompt | Makes a message to Claude, ChatGPT or another AI clearer |
@@ -14,7 +16,7 @@ A small rewriting tool for Windows. Select text in almost any program, press **C
 
 **[Download the setup file](https://github.com/mosallamyzz-pixel/ReDrafted/releases/latest)** for 64-bit Windows 10 or 11. It needs no Python and no admin rights. It is not signed, so Windows shows "Windows protected your PC" the first time: choose More info, then Run anyway.
 
-You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement.
+You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
 
 ## What it checks
 A reply is only used when it passes these checks. Otherwise the AI is asked again, and if no reply is safe your text stays as it was.
@@ -35,9 +37,9 @@ It needs your own API key from [Gemini](https://aistudio.google.com/apikey), [Gr
 - Keys are encrypted for your Windows account and stay on your PC.
 
 ## Privacy
-The selected text, your memory notes and up to 3 related recent rewrites go to the AI service that answers. "Read the text around it" is off by default; when it is on, up to 2,500 characters before the selection go along too. Free plans may use what you send to improve their products, so keep passwords and confidential text out.
+The selected text, your memory notes and, if you keep recent rewrites, up to 3 related ones go to the AI service that answers. "Read the text around it" is off by default; when it is on, up to 2,500 characters before the selection go along too. Free plans may use what you send to improve their products, so keep passwords and confidential text out.
 
-The memory (names, how you write, your last 20 rewrites) is kept in a file on your PC and can be read, changed or turned off in the app. The log never contains your text.
+The memory (names, how you write) is kept as plain text in a file on your PC and can be read, changed or turned off in the app. Your last 20 rewrites are only kept there when you turn that on. The log never contains your text.
 
 ## Run it from the source
 You need 64-bit Windows 10 or 11 and Python 3.12.

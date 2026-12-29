@@ -25,11 +25,11 @@ log = logging.getLogger('rewrite')
 # reword: other words are the point, so a reply that is nearly the same as the text is asked again.
 # lines: every paragraph must stay a paragraph. window: the result opens in a window instead of replacing the text.
 REWORD = (' The writer picked this because they want other wording: the facts are fixed, the wording is yours to change. Correcting mistakes only is another button, so a result that is nearly the same as the text is a failure, even when the text was correct already.'
-          ' What must not change is the meaning: "before Thursday" does not become "by Thursday", "maybe" does not become "likely", "not sure" stays a doubt, "only" and "don\'t" stay, a request stays as urgent as it was, who does what stays as it was ("To be sent today" does not say who, so it becomes "This will be sent today", never "Please send this today" or "We will send this today"), and nobody is blamed or thanked who was not.')
+          ' What must not change is the meaning: "before Thursday" does not become "by Thursday", "maybe" does not become "likely", "not sure" stays a doubt, "only" and "don\'t" stay, a request stays as urgent as it was, who does what and for whom stays as it was ("send me the file" keeps "me". "To be sent today" does not say who, so it becomes "This will be sent today", never "Please send this today" or "We will send this today"), and nobody is blamed or thanked who was not.')
 OPTIONS = [
     dict(id='prompt', name='AI prompt', hint='for Claude, ChatGPT', prompt=True, ask=''),
     dict(id='proofread', name='Proofread', lines=True, quick=True,
-         ask="Correct the spelling, grammar and punctuation. Change nothing else: keep the writer's words, order and style."),
+         ask="Correct the spelling, grammar and punctuation, also the tense (\"is not working since Monday\" becomes \"has not been working since Monday\") and a full stop that is missing after a whole sentence. Change nothing else: keep the writer's words, order and style."),
     dict(id='rewrite', name='Rewrite', lines=True, style=True, reword=True,
          ask='Rewrite it the way a good editor would: the same message, said better. Reword every sentence: lead with the point, use plain and exact everyday words, rebuild clumsy or long sentences, cut filler and repetition. Fix every mistake.' + REWORD),
     dict(id='friendly', name='Friendly', lines=True, style=True, reword=True,
@@ -120,12 +120,12 @@ class Memory:
                     d = json.load(f)
                 notes = [dict(id=str(n['id']), title=str(n['title']), text=str(n['text']), use=n.get('use') if n.get('use') in ('all', 'any', 'prompt') else 'style') for n in d['notes']]
                 recent = [r for r in d.get('recent', []) if isinstance(r, dict) and isinstance(r.get('text'), str) and isinstance(r.get('at'), (int, float))]
-                self.data = dict(on=d.get('on') is not False, around=d.get('around') is True, notes=notes, recent=recent[-KEEP_RECENT:])
+                self.data = dict(on=d.get('on') is not False, around=d.get('around') is True, keep=d.get('keep') is not False, shortcut=str(d.get('shortcut') or 'Ctrl+Space'), notes=notes, recent=recent[-KEEP_RECENT:])
                 return
             except (OSError, ValueError, KeyError, TypeError) as e:
                 if os.path.exists(p):
                     log.warning('%s could not be read: %s', os.path.basename(p), e)
-        self.data = dict(on=True, around=False, notes=[dict(n) for n in BLANK], recent=[])
+        self.data = dict(on=True, around=False, keep=False, shortcut='Ctrl+Space', notes=[dict(n) for n in BLANK], recent=[])      # keep: the last rewrites, only when asked for
 
     def save(self):
         if os.path.exists(self.path):
@@ -157,7 +157,7 @@ class Memory:
         if not self.data['on']:
             return ''
         out = [f"{n['title']}:\n{n['text']}" for n in self.data['notes'] if n['text'].strip() and (n['use'] in ('all', 'any') or option.get(n['use']))]
-        if recent and option.get('style'):
+        if recent and self.data['keep'] and option.get('style'):
             old = self.related(text, app)
             if old:
                 out.append('Recently written by them about something related, for consistent wording only:\n' + '\n'.join(f'<earlier>{t[:500]}</earlier>' for t in old))
@@ -549,7 +549,11 @@ def keep_endings(src, out):
 
 def keep_digits(src, out):
     """3 stays 3: Gemini sometimes turns it into ٣ in Arabic text."""
-    return out if re.search('[٠-٩]', src) else out.translate(DIGITS)
+    out = out if re.search('[٠-٩]', src) else out.translate(DIGITS)
+    for digit, word in zip('23456789', 'two three four five six seven eight nine'.split()):      # and the 2 invoices do not become the two invoices
+        if re.search(rf'(?<![\w.,:/-]){digit}(?![\w:/-]|[.,]\d)', src) and not re.search(rf'\b{word}\b', src, re.I) and digit not in out and len(re.findall(rf'\b{word}\b', out)) == 1:
+            out = re.sub(rf'\b{word}\b', digit, out)
+    return out
 
 
 def joined(s):

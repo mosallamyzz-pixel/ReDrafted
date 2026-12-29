@@ -3,7 +3,7 @@ It packs the app, the Python it runs on and its libraries. It never packs a key,
 Words of your own that must never be in it go in share/private-words.txt, one on each line. Git ignores that file."""
 import json, os, py_compile, re, shutil, subprocess, sys, sysconfig, tempfile, zipfile
 sys.dont_write_bytecode = True
-VERSION = '1.5'
+VERSION = '1.6'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT, PY = os.path.dirname(HERE), sys.base_prefix
 SITE, NAME = sysconfig.get_paths()['purelib'], 'ReDrafted'
