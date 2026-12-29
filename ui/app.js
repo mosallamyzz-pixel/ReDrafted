@@ -1,3 +1,4 @@
+document.fonts.forEach(f => f.load());       // now, not when a page first needs them: that page would be measured with the wrong letters
 // The views. Python calls show() and failed(); everything else goes to Python through pywebview.api.
 const $ = id => document.getElementById(id), api = () => window.pywebview.api;
 let view = '', at = 1, busy = false, writing = false, options = [], around = false, memoryOn = true, slow = 0;
@@ -5,7 +6,7 @@ let view = '', at = 1, busy = false, writing = false, options = [], around = fal
 function show(name, d) {
   view = name;
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== name;
-  ({ popup, result, memory, key, start })[name](d);
+  ({ popup, result, memory, key, start, update })[name](d);
   return Math.ceil($(name).getBoundingClientRect().height);
 }
 
@@ -185,6 +186,21 @@ $('schange').onclick = () => {
 };
 $('sdone').onclick = close_; $('smem').onclick = () => api().open_memory();
 
+// ---- the page for a new version
+let updated = false;
+function update(d) {
+  const offer = d.state === 'offer'; updated = d.state === 'done';
+  $('utitle').textContent = offer ? `ReDrafted ${d.version} is out.` : updated ? `Updated to ${d.version}.` : 'The update did not finish.';
+  $('unotes').replaceChildren(...d.notes.map(t => { const li = document.createElement('li'); li.textContent = t; return li; })); $('unotes').hidden = !d.notes.length;
+  uline(offer ? `You have ${d.have}. Your keys, notes and shortcut stay as they are.` : updated ? 'Your keys, notes and shortcut are as you left them.' : `${d.why} You still have ${d.have}.`, d.state === 'failed');
+  $('uyes').textContent = offer ? 'Update' : updated ? 'Done' : 'Try again'; $('uyes').disabled = false; $('ulater').hidden = updated; $('usite').hidden = d.state !== 'failed';
+}
+function uline(t, bad) { $('uline').textContent = t; $('uline').classList.toggle('bad', !!bad); return Math.ceil($('update').getBoundingClientRect().height); }
+function progress(p) { if (p < 0) { $('ulater').hidden = true; uline('Installing. ReDrafted closes and comes back by itself.'); } else uline(`Downloading… ${p}%`); }
+function notUpdated(why) { $('uyes').disabled = false; $('uyes').textContent = 'Try again'; $('ulater').hidden = $('usite').hidden = false; return uline(why, true); }
+$('uyes').onclick = () => { if (updated) return close_(); $('uyes').disabled = true; $('usite').hidden = true; uline('Downloading…'); api().update(); };
+$('ulater').onclick = close_; $('usite').onclick = () => api().get_update();
+
 // ---- the memory page
 function memory(d) {
   memoryOn = d.on;
@@ -214,4 +230,4 @@ function memorySwitch() { $('memswitch').querySelector('i').classList.toggle('on
 $('memswitch').onclick = () => { memoryOn = !memoryOn; memorySwitch(); api().switch_('on', memoryOn); };
 $('clear').onclick = () => { flush(); api().clear_recent(); };
 $('add').onsubmit = e => { e.preventDefault(); const t = $('addtext').value.trim(); if (t) { flush(); api().add_note(t); } };
-function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin', start: 'sbox' }[name]; $(el).focus({ preventScroll: true }); return true; }
+function ready(name) { const el = { popup: 'ask', result: 'rtext', memory: 'addtext', key: 'kin', start: 'sbox', update: 'uyes' }[name]; $(el).focus({ preventScroll: true }); return true; }

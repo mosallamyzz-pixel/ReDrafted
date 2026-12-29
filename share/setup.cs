@@ -112,7 +112,13 @@ static class Setup {
             Process.Start(new ProcessStartInfo(copy, string.Join(" ", args)) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() }); return 0;      // do not wait: that would keep this file in use
         }
 #endif
-        if (silent) try { Work(); return 0; } catch (Exception e) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "ReDrafted setup.txt"), e.ToString()); return 1; }
+        if (silent) try { Work(); return 0; } catch (Exception e) {
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "ReDrafted setup.txt"), e.ToString());
+            if (Directory.Exists(Data)) try { File.WriteAllText(Path.Combine(Data, "setup.txt"), e.ToString()); } catch { }      // the app reads it here: its temp folder may be another one
+#if !REMOVE
+            if (Running().Count == 0 && File.Exists(Exe)) Process.Start(new ProcessStartInfo(Exe, "\"" + App + "\"") { UseShellExecute = false, WorkingDirectory = Dir });      // an update that fails leaves the old version, running
+#endif
+            return 1; }
         Application.Run(new Page()); return 0;
     }
 

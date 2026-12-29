@@ -1,11 +1,12 @@
 """Offline tests of the memory, the checks on replies, and what happens when Gemini fails.
 Run:  python tests/test_engine.py      (no network, no keys pressed, your memory is not touched)"""
-import http.client, http.server, json, os, sys, tempfile, threading, time, unittest
+import hashlib, http.client, http.server, io, json, os, sys, tempfile, threading, time, unittest
 sys.dont_write_bytecode = True
 os.environ['REWRITE_STATE'] = STATE = tempfile.mkdtemp(prefix='rw-test-')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import engine as e
 import app
+import update
 e.log.disabled = True
 
 NOTES = [dict(id='names', title='Names', use='all', text='Northwind, SP Cedar = Star Park Cedar Mall, Nova Harbor, Paylane.'),
@@ -670,6 +671,107 @@ class SmallThings(unittest.TestCase):
         a = app.App(); a.option = dict(name='New key'); a.view = 'key'
         with self.assertLogs('rewrite', 'INFO') as got: e.log.disabled = False; a.answered(a.turn, None, None, False, lambda out: None, 1.0)
         e.log.disabled = True; self.assertIn('New key, 1.0s', got.output[0])
+
+
+SETUP = b'MZ the new setup file' * 5000
+REPO = 'https://github.com/mosallamyzz-pixel/ReDrafted/releases/download/'
+
+
+def release(tag='v9.1', body='Short.\n\n**What is new**\n- **Tables** keep `bold`.\n- Faster.\n\n**Install**\n- Not this.', **asset):
+    return dict(tag_name=tag, body=body, draft=False, prerelease=False, assets=[dict(dict(name='ReDrafted.Setup.exe', size=len(SETUP), digest='sha256:' + hashlib.sha256(SETUP).hexdigest(), browser_download_url=REPO + tag + '/ReDrafted.Setup.exe'), **asset)])
+
+
+class Web(io.BytesIO):
+    def __init__(self, data, url='https://objects.githubusercontent.com/x'): super().__init__(data); self.url = url
+
+
+class NewVersions(unittest.TestCase):
+    def test_only_a_newer_version_counts(self):
+        for new, old, want in (('1.10', '1.9', True), ('2.0', '1.9', True), ('1.7.1', '1.7', True), ('1.7', '1.7', False), ('1.7.0', '1.7', False), ('1.6', '1.7', False)):
+            with self.subTest(new=new, old=old): self.assertEqual(update.newer(new, old), want)
+
+    def test_what_is_new_comes_from_its_own_list(self):
+        found = update.read(release()); self.assertEqual((found['version'], found['notes']), ('9.1', ['Tables keep bold.', 'Faster.']))
+        self.assertEqual(update.read(release(body='## What is new\r\n* One\r\n* Two\r\n'))['notes'], ['One', 'Two'])
+        self.assertEqual(update.read(release(body='Only words here.\n\nMore.'))['notes'], ['Only words here.']); self.assertEqual(update.read(release(body=None))['notes'], [])
+
+    def test_a_release_that_cannot_be_trusted_is_no_update(self):
+        self.assertIsNone(update.read(release(tag='v1.0')))
+        for wrong in (dict(browser_download_url='https://github.com/someone/else/releases/download/v9.1/ReDrafted.Setup.exe'), dict(browser_download_url='http://github.com/mosallamyzz-pixel/ReDrafted/releases/download/v9.1/ReDrafted.Setup.exe'),
+                      dict(browser_download_url=REPO + '../../../../x/ReDrafted.Setup.exe'), dict(digest=None), dict(digest='md5:1'), dict(name='notes.txt'), dict(size=0), dict(size=10 ** 10)):
+            with self.subTest(wrong): self.assertIsNone(update.read(release(**wrong)))
+        for wrong in ({}, dict(message='API rate limit exceeded'), [], dict(release(), tag_name='nightly'), dict(release(), draft=True), dict(release(), prerelease=True), dict(release(), assets=[])):
+            with self.subTest(str(wrong)[:40]): self.assertIsNone(update.read(wrong))
+
+    def test_the_file_must_be_the_one_github_lists(self):
+        info, seen = update.read(release()), []
+        path = update.download(info, seen.append, open_=lambda *a, **k: Web(SETUP)); self.assertEqual(open(path, 'rb').read(), SETUP); self.assertEqual(seen[-1], 100)
+        for bad in (SETUP[:-1] + b'!', SETUP[:-9], SETUP + b'more', b''):
+            with self.subTest(len(bad)), self.assertRaises(e.Problem): update.download(info, open_=lambda *a, **k: Web(bad))
+        with self.assertRaises(e.Problem): update.download(info, open_=lambda *a, **k: Web(SETUP, 'http://example.com/x'))
+        update.tidy(); self.assertFalse(os.path.exists(path))
+
+    def test_closing_the_page_stops_the_download(self):
+        self.assertIsNone(update.download(update.read(release()), open_=lambda *a, **k: Web(SETUP), stop=lambda: True))
+
+    def test_the_request_says_nothing_about_the_user(self):
+        asked = []
+        def open_(request, timeout): asked.append(request); return Web(json.dumps(release()).encode())
+        self.assertEqual(update.latest(open_)['version'], '9.1'); sent = str(asked[0].header_items()) + asked[0].full_url
+        for word in (os.environ['USERNAME'], os.environ['COMPUTERNAME'], update.VERSION): self.assertNotIn(word.lower(), sent.lower().replace('mosallamyzz-pixel', ''))
+
+
+class TheUpdatePage(unittest.TestCase):
+    def setUp(self):
+        a = self.a = app.App(); a.said, a.shown = [], []
+        a.show = lambda view, data, near_pointer=False, quiet=False: (setattr(a, 'view', view), a.shown.append((view, data, quiet)))
+        a.js = lambda name, *args: a.said.append((name, *args)); a.size = lambda *x: None; a.window = type('W', (), dict(hide=lambda s: None))()
+        self.keep(update, 'FILE', os.path.join(STATE, f'update-{id(self)}.json')); self.keep(app.win, 'free', lambda: True); self.info = update.read(release())
+
+    def keep(self, where, name, value): self.addCleanup(setattr, where, name, getattr(where, name)); setattr(where, name, value)
+
+    def work(self, n=1):
+        for _ in range(n): job, *args = self.a.jobs.get(timeout=5); job(*args)
+
+    def test_it_shows_itself_without_taking_the_keyboard(self):
+        self.a.news = self.info; self.a.offer(); view, data, quiet = self.a.shown[0]
+        self.assertEqual((view, data['version'], data['notes'], quiet), ('update', '9.1', ['Tables keep bold.', 'Faster.'], True)); self.assertIn('Update to 9.1', [name for _, name in self.a.items()])
+
+    def test_it_waits_for_a_better_moment(self):
+        self.a.news, self.a.view = self.info, 'popup'; self.a.offer(); self.a.view = ''; self.keep(app.win, 'free', lambda: False); self.a.offer(); self.assertEqual(self.a.shown, [])
+        app.win.free = lambda: True; self.a.offer(); self.assertEqual(len(self.a.shown), 1)
+
+    def test_later_means_three_days_also_after_a_restart(self):
+        self.a.news = self.info; self.a.offer(); self.a.close(); self.a.offer(); self.assertEqual(len(self.a.shown), 1)
+        b = app.App(); b.show = self.a.show; b.news = self.info; b.offer(); self.assertEqual(len(self.a.shown), 1)
+        now = time.time(); self.keep(update.time, 'time', lambda: now + 3 * 86400 + 5); self.a.offer(); self.assertEqual(len(self.a.shown), 2)
+
+    def test_a_newer_version_or_the_menu_does_not_wait(self):
+        self.a.news = self.info; self.a.offer(); self.a.close(); self.a.offer(asked=True); self.assertEqual((len(self.a.shown), self.a.shown[-1][2]), (2, False)); self.a.close()
+        self.a.news = update.read(release('v9.2')); self.a.offer(); self.assertEqual(self.a.shown[-1][1]['version'], '9.2')
+
+    def test_update_downloads_and_starts_the_setup(self):
+        ran = []; self.a.news = self.info; self.a.offer(); self.keep(update, 'download', lambda info, say, stop: 'C:/new.exe'); self.keep(update, 'install', lambda path, version: ran.append((path, version)))
+        self.a.update(self.a.turn); self.work(); self.assertEqual(ran, [('C:/new.exe', '9.1')])
+
+    def test_a_failure_says_so_and_can_be_tried_again(self):
+        self.a.news = self.info; self.a.offer(); self.keep(update, 'download', lambda *x: (_ for _ in ()).throw(e.Problem('No connection.')))
+        self.a.update(self.a.turn); self.work(); self.assertEqual(self.a.said[-1], ('notUpdated', 'No connection.')); self.assertFalse(self.a.updating)
+
+    def test_closing_it_during_the_download_installs_nothing(self):
+        ran, go = [], threading.Event(); self.a.news = self.info; self.a.offer(); self.keep(update, 'download', lambda info, say, stop: go.wait(5) and None if stop() else (go.wait(5), 'x')[1]); self.keep(update, 'install', lambda *x: ran.append(x))
+        self.a.update(self.a.turn); self.a.close(); go.set(); self.work(); self.assertEqual((ran, self.a.updating), ([], False))
+
+    def test_afterwards_it_says_how_it_went_once(self):
+        update.note(went=update.VERSION); self.a.after_update(); self.assertEqual(self.a.shown[-1][1]['state'], 'done'); self.a.view = ''; self.a.after_update(); self.assertEqual(len(self.a.shown), 1)
+        update.note(went='99.0'); self.a.after_update(); self.assertEqual((self.a.shown[-1][1]['state'], self.a.shown[-1][1]['version']), ('failed', '99.0'))
+
+    def test_the_reason_of_the_setup_is_found_whatever_the_temp_folder_is(self):
+        path = os.path.join(STATE, 'setup.txt'); self.addCleanup(lambda: os.path.exists(path) and os.remove(path)); self.keep(update.tempfile, 'tempdir', tempfile.mkdtemp())
+        with open(path, 'w', encoding='utf-8') as f: f.write('Stop: The old version could not be replaced.\r\n   at Setup.Work()')
+        update.note(went='99.0'); self.a.after_update(); self.assertEqual(self.a.shown[-1][1]['why'], 'The old version could not be replaced.')
+
+    def test_a_copy_that_was_not_installed_never_looks(self): self.assertFalse(update.installed())
 
 
 class GeminiFailures(unittest.TestCase):

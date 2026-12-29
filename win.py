@@ -255,6 +255,17 @@ def bring(hwnd, wait=1.0):
     return True
 
 
+def free():
+    """Nothing full screen, no presentation, and somebody is there: a page may show itself."""
+    state = ctypes.c_int()
+    return shell.SHQueryUserNotificationState(ctypes.byref(state)) != 0 or state.value not in (1, 2, 3, 4)
+
+
+def by_the_clock(width, height):
+    a = screen(w.POINT(0, 0))
+    return on_screen(a.right - 1, a.bottom - 1, width, height)
+
+
 def screen(pt):
     """The part of the screen at this point that the taskbar leaves free."""
     m = MONITOR(size=ctypes.sizeof(MONITOR))

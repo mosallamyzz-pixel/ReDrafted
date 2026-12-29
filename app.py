@@ -9,6 +9,7 @@ import webview
 
 import engine
 import keyfile
+import update
 import win
 from engine import HERE, HINTS, STATE, BY_ID, CUSTOM, OPTIONS, PROVIDERS, WRITE, Gemini, Memory, NoKey, Problem, Writer, arabic_share, mine, plain
 from uia import UIA
@@ -21,7 +22,7 @@ GET_KEY = dict(gemini='https://aistudio.google.com/apikey', groq='https://consol
 FIX = {('gemini', 'cap'): ('Raise cap', 'https://aistudio.google.com/spend'), ('groq', 'cap'): ('Billing', 'https://console.groq.com/settings/billing'),
        ('openrouter', 'cap'): ('Add credit', 'https://openrouter.ai/settings/credits'), ('openrouter', 'privacy'): ('Allow', 'https://openrouter.ai/settings/privacy')}
 STOP = os.path.join(STATE, 'STOP')
-WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420)
+WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420, update=420)
 # Here Ctrl+C may stop a program and a pasted line may run as a command: read what is selected, never press a key.
 HANDS_OFF = {'mintty.exe', 'putty.exe', 'code.exe', 'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe'}
 # Here "AI prompt" is the one Enter picks. A web chat that is named after its subject only cannot be recognised; key 1 works everywhere.
@@ -93,6 +94,8 @@ class Api:
     def open_key(self): self._app.jobs.put((self._app.open_key,))
     def remove_key(self, tail): self._app.jobs.put((self._app.remove_key, self._app.turn, str(tail)))
     def paste_key(self): return keyfile.clean(self._app.clip.text())
+    def update(self): self._app.jobs.put((self._app.update, self._app.turn))
+    def get_update(self): os.startfile(update.PAGE)
     def open_start(self): self._app.jobs.put((self._app.open_start,))
     def set_shortcut(self, name): self._app.jobs.put((self._app.set_shortcut, self._app.turn, str(name)))
     def save_key(self, key): self._app.jobs.put((self._app.save_key, self._app.turn, str(key)))
@@ -110,6 +113,7 @@ class App:
         self.text = self.seen = ''                       # the selected text; the same as Windows describes it
         self.editable, self.option, self.turns = False, None, []
         self.beat = self.job = 0
+        self.news, self.updating = None, False           # a newer version, as update.read() gives it
         self.combo = self.memory.data['shortcut']
         try:
             self.keys = win.shortcut(self.combo)
@@ -122,22 +126,25 @@ class App:
     def js(self, name, *args):
         return self.window.evaluate_js(f"{name}({', '.join(json.dumps(a) for a in args)})")
 
-    def show(self, view, data, near_pointer=False):
+    def show(self, view, data, near_pointer=False, quiet=False):
+        """quiet: by the clock, and the keyboard stays where it is."""
         height = self.js('show', view, data)
-        self.size(view, height, near_pointer)
+        self.size(view, height, near_pointer, quiet)
         self.view = view
+        if quiet:
+            return u.ShowWindow(self.form, 4)
         if not u.IsWindowVisible(self.form):
             self.window.show()
         win.bring(self.form)
         self.on_window_thread(self.window.native.browser.webview.Focus)
         self.js('ready', view)
 
-    def size(self, view, height, near_pointer=False):
+    def size(self, view, height, near_pointer=False, by_the_clock=False):
         k = u.GetDpiForWindow(self.form) / 96
         width, height = round(WIDTH[view] * k), round(height * k)
         r = w.RECT()
         u.GetWindowRect(self.form, ctypes.byref(r))
-        x, y = win.beside_pointer(width, height) if near_pointer else win.on_screen(r.left, r.top, width, height)
+        x, y = win.by_the_clock(width, height) if by_the_clock else win.beside_pointer(width, height) if near_pointer else win.on_screen(r.left, r.top, width, height)
         u.SetWindowPos(self.form, None, x, y, width, height, 0x14)    # keep the order, do not activate
 
     def on_window_thread(self, call):
@@ -516,6 +523,95 @@ class App:
             self.memory.save()
         self.open_memory()
 
+    # ---- new versions (work thread, except for news)
+
+    def look_for_news(self):
+        """A minute after the start, then once a day. On a thread of its own."""
+        due = time.time() + 60
+        while True:
+            time.sleep(20)
+            if time.time() >= due:
+                due = time.time() + 86400
+                update.tidy()
+                try:
+                    self.news = update.latest()
+                except Exception as e:                   # no connection, or GitHub is busy
+                    log.info('could not look for a new version: %s', e)
+                    due = time.time() + 3600
+            if self.news:
+                self.jobs.put((self.offer,))
+
+    def offer(self, asked=False):
+        """Show what is new. Unasked, it waits for a quiet moment, and for three days after Later."""
+        if not self.news or self.updating or not asked and (self.view or update.put_off(self.news['version']) or not win.free()):
+            return
+        self.turn += 1
+        update.note(later=[self.news['version'], time.time()])       # closing it any way is the same as Later
+        self.show('update', dict(state='offer', version=self.news['version'], have=update.VERSION, notes=self.news['notes']), quiet=not asked)
+
+    def update(self, turn):
+        if turn != self.turn or self.view != 'update' or self.updating:
+            return
+        self.updating = True
+
+        def run():
+            info, path, trouble = self.news, None, None
+            try:
+                info = info or update.latest()
+                if not info:
+                    raise Problem('There is no newer version right now.')
+                path = update.download(info, lambda percent: self.jobs.put((self.progress, turn, percent)), lambda: turn != self.turn)
+            except Problem as e:
+                trouble = str(e)
+            except Exception:
+                log.exception('updating')
+                trouble = 'The download did not work. Check your connection, then try again.'
+            self.jobs.put((self.fetched, turn, info, path, trouble))
+        threading.Thread(target=run, daemon=True).start()
+
+    def progress(self, turn, percent):
+        if turn == self.turn:
+            self.js('progress', percent)
+
+    def fetched(self, turn, info, path, trouble):
+        if turn != self.turn or trouble:                 # closed meanwhile, or it did not work
+            self.updating = False
+            return self.not_updated(trouble) if turn == self.turn else None
+        self.js('progress', -1)
+        log.info('installing %s', info['version'])
+        try:
+            setup = update.install(path, info['version'])
+        except OSError as e:
+            log.info('the setup did not start: %s', e)
+            self.updating = False
+            update.note(went=None)
+            return self.not_updated('Windows did not let the setup start.')
+
+        def wait():                                      # when it works, this program is closed before it ends
+            if setup and setup.wait():
+                self.jobs.put((self.gave_up, turn))
+        threading.Thread(target=wait, daemon=True).start()
+
+    def gave_up(self, turn):
+        self.updating = False
+        update.note(went=None)
+        if turn == self.turn:
+            self.not_updated(update.reason())
+
+    def not_updated(self, why):
+        self.size('update', self.js('notUpdated', why))
+
+    def after_update(self):
+        """The first start after an update says how it went."""
+        went = update.noted().get('went')
+        if not went:
+            return
+        update.note(went=None)
+        done = not update.newer(went, update.VERSION)
+        log.info('updated to %s' if done else 'the update to %s did not finish', went)
+        self.turn += 1
+        self.show('update', dict(state='done' if done else 'failed', version=went, have=update.VERSION, notes=[], why='' if done else update.reason()), quiet=True)
+
     # ---- running it
 
     def work(self):
@@ -526,7 +622,8 @@ class App:
             try:
                 job(*args)
             except Exception:
-                log.exception('in %s', getattr(job, '__name__', job))
+                if not self.quitting:                    # the page is gone by then
+                    log.exception('in %s', getattr(job, '__name__', job))
             self.working = False
 
     def tip(self):
@@ -537,13 +634,14 @@ class App:
         n.tip = self.tip()
         return win.shell.Shell_NotifyIconW(action, ctypes.byref(n))
 
+    def items(self):
+        news = [(5, f"Update to {self.news['version']}"), (0, None)] if self.news else []
+        return news + [(1, 'Memory'), (3, 'Keys'), (4, 'Shortcut'), (0, None), (2, 'Exit (stays off until you open it again)')]
+
     def menu(self):
         m, pt = u.CreatePopupMenu(), w.POINT()
-        u.AppendMenuW(m, 0, 1, 'Memory')
-        u.AppendMenuW(m, 0, 3, 'Keys')
-        u.AppendMenuW(m, 0, 4, 'Shortcut')
-        u.AppendMenuW(m, 0x800, 0, None)
-        u.AppendMenuW(m, 0, 2, 'Exit (stays off until you open it again)')
+        for number, name in self.items():
+            u.AppendMenuW(m, 0 if name else 0x800, number, name)
         u.GetCursorPos(ctypes.byref(pt))
         u.SetForegroundWindow(self.hwnd)
         pick = u.TrackPopupMenu(m, 0x100 | 0x20, pt.x, pt.y, 0, self.hwnd, None)
@@ -554,6 +652,8 @@ class App:
             self.jobs.put((self.open_key,))
         elif pick == 4:
             self.jobs.put((self.open_start,))
+        elif pick == 5:
+            self.jobs.put((self.offer, True))
         elif pick == 2:
             open(STOP, 'w').close()
             self.quit()
@@ -667,6 +767,10 @@ class App:
                 native.FormClosing += closing
                 native.browser.webview.CoreWebView2.ProcessFailed += failed
             self.on_window_thread(guard)
+            for _ in range(40):                          # a page is measured to size the window, so its fonts must be there
+                if self.window.evaluate_js("[...document.fonts].every(f => f.status === 'loaded' || f.status === 'error')"):
+                    break
+                time.sleep(0.05)
             ready = threading.Event()
             threading.Thread(target=self.hear, args=(ready,), daemon=True).start()
             ready.wait(10)
@@ -676,6 +780,10 @@ class App:
             log.info('started, %s %s', self.combo, 'ready' if self.hot else 'taken, will keep trying')
             if not self.has_key():
                 self.jobs.put((self.open_key,))
+            elif update.installed():
+                self.jobs.put((self.after_update,))
+            if update.installed():
+                threading.Thread(target=self.look_for_news, daemon=True).start()
         except Exception:
             log.exception('could not start')
             start_over()

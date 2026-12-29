@@ -3,12 +3,13 @@ It packs the app, the Python it runs on and its libraries. It never packs a key,
 Words of your own that must never be in it go in share/private-words.txt, one on each line. Git ignores that file."""
 import json, os, py_compile, re, shutil, subprocess, sys, sysconfig, tempfile, zipfile
 sys.dont_write_bytecode = True
-VERSION = '1.6'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT, PY = os.path.dirname(HERE), sys.base_prefix
+with open(os.path.join(ROOT, 'update.py'), encoding='utf-8') as f:
+    VERSION = re.search(r"^VERSION = '([\d.]+)'", f.read(), re.M)[1]
 SITE, NAME = sysconfig.get_paths()['purelib'], 'ReDrafted'
 CSC = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-APP = ['app.py', 'engine.py', 'keyfile.py', 'prompts.py', 'uia.py', 'win.py', 'ui']
+APP = ['app.py', 'engine.py', 'keyfile.py', 'prompts.py', 'uia.py', 'update.py', 'win.py', 'ui']
 LIBS = ['webview', 'clr_loader', 'pythonnet', 'cffi', 'pycparser', 'proxy_tools', 'clr.py', 'bottle.py', 'typing_extensions.py', '_cffi_backend.cp312-win_amd64.pyd']
 PYD = ['_asyncio', '_bz2', '_ctypes', '_decimal', '_elementtree', '_hashlib', '_lzma', '_multiprocessing', '_overlapped', '_queue', '_socket', '_ssl', '_uuid', '_wmi', '_zoneinfo', 'pyexpat', 'select', 'unicodedata']
 DLL = ['libcrypto-3.dll', 'libssl-3.dll', 'libffi-8.dll']

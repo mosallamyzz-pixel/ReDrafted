@@ -16,6 +16,8 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 
 **[Download the setup file](https://github.com/mosallamyzz-pixel/ReDrafted/releases/latest)** for 64-bit Windows 10 or 11. It needs no Python and no admin rights. It is not signed, so Windows shows "Windows protected your PC" the first time: choose More info, then Run anyway.
 
+From version 1.7 on it tells you when a new version is out, with what changed and an Update button. Nothing is downloaded or installed before you press it.
+
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
 
 ## What it checks
@@ -41,6 +43,8 @@ The selected text, your memory notes and, if you keep recent rewrites, up to 3 r
 
 The memory (names, how you write) is kept as plain text in a file on your PC and can be read, changed or turned off in the app. Your last 20 rewrites are only kept there when you turn that on. The log never contains your text.
 
+The installed app asks GitHub once a day whether there is a new version. That request holds nothing about you or your text; GitHub sees your internet address, as with any visit.
+
 ## Run it from the source
 You need 64-bit Windows 10 or 11 and Python 3.12.
 
@@ -56,7 +60,7 @@ The first time, it asks for a key. Notes, keys and the log are in `%LOCALAPPDATA
 python share/build.py
 ```
 
-This makes `share\ReDrafted Setup.exe`, which needs no Python and no admin rights. The build stops if the packed app does not load, or if it finds your keys, your user folder or a name from your memory in it. The file is not signed, so Windows shows a warning before it runs.
+The version number is in `update.py`. This makes `share\ReDrafted Setup.exe`, which needs no Python and no admin rights. The build stops if the packed app does not load, or if it finds your keys, your user folder or a name from your memory in it. The file is not signed, so Windows shows a warning before it runs.
 
 ## Tests
 ```powershell
