@@ -12,6 +12,8 @@ A small rewriting tool for Windows. Select text in almost any program, press **C
 | 6 | Concise | As short as it can be |
 | 7 to 9 | Summary, Key points, Table | The result opens in a window |
 
+**[Download the setup file](https://github.com/mosallamyzz-pixel/ReDrafted/releases/latest)** for 64-bit Windows 10 or 11. It needs no Python and no admin rights. It is not signed, so Windows shows "Windows protected your PC" the first time: choose More info, then Run anyway.
+
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement.
 
 ## What it checks
@@ -71,3 +73,6 @@ They run offline and do not touch your keys or your memory.
 | `win.py`, `uia.py` | Keys, clipboard and windows; reading the selection |
 | `ui/` | The popup and the pages |
 | `share/` | The setup file and what builds it |
+
+## Licence
+[MIT](LICENSE). The fonts and libraries that come with it keep their own licences: see `share/other-licences.txt`, and `licences.txt` in the installed app.

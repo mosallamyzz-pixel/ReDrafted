@@ -18,7 +18,7 @@ SKIP = shutil.ignore_patterns('__pycache__', '*.pdb', '*.xml', '*.jar', '_pyinst
 
 def licences():
     out = [f'{NAME} {VERSION}\n\nIt includes the software and fonts below. Each keeps its own licence.\n']
-    for title, path in [('Python', os.path.join(PY, 'LICENSE.txt'))] + [(d.split('.dist')[0], os.path.join(SITE, d, 'licenses', 'LICENSE')) for d in sorted(os.listdir(SITE))
+    for title, path in [(NAME, os.path.join(ROOT, 'LICENSE')), ('Python', os.path.join(PY, 'LICENSE.txt'))] + [(d.split('.dist')[0], os.path.join(SITE, d, 'licenses', 'LICENSE')) for d in sorted(os.listdir(SITE))
                         if re.match(r'(?:pywebview|pythonnet|clr_loader|cffi|pycparser|bottle|typing_extensions)-[\d.]+\.dist-info$', d)]:
         with open(path, encoding='utf-8') as f:
             out.append(f'\n{"=" * 78}\n{title}\n{"=" * 78}\n{f.read().strip()}\n')
