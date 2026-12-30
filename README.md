@@ -7,7 +7,7 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 | Key | Option | What it does |
 |---|---|---|
 | 1 | AI prompt | Writes a message to Claude, ChatGPT or another AI again, clearer and in the order things must happen. A short one stays plain sentences; a longer one starts with its goal |
-| Shift+1 | Deeper prompt | The same, and below it what you may not have thought of: points to cover and questions the AI should ask you |
+| Shift+1 | Deeper prompt | Always Goal, Context, Action and Output, with blanks such as `[who is it?]` to fill in for what the AI would have to guess |
 | 2 | Proofread | Corrects spelling, punctuation and grammar, and changes nothing else |
 | 3 | Rewrite | The same message, said better: it starts with what the reader must do or know |
 | 4 | Friendly | A warmer tone that asks instead of orders |
@@ -51,7 +51,7 @@ Every reply is checked, whichever service wrote it. When one fails, the AI is to
 - Rewrite, Friendly and Professional really changed the wording, also of a short email.
 - The person you write to, short forms such as PR, and a polite request are still there.
 - A short AI prompt was not cut into titled parts, and no part says the same thing twice.
-- In Deeper prompt, your own message passes the same checks as in AI prompt. Suggestions stay under headings of their own, and one with a number you did not give is dropped.
+- In Deeper prompt, your own message passes the same checks as in AI prompt. What the AI would have to guess is only ever a blank in [brackets], and one with a number you did not give is dropped. The last line of the prompt tells the AI to ask about the blanks you left.
 - In AI prompt and Deeper prompt, pasted errors, emails, tables and code come back word for word.
 
 These checks catch common mistakes, not every one. Read the result before you send it.

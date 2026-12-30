@@ -28,13 +28,13 @@ log = logging.getLogger('rewrite')
 
 # style: also gets the notes on how he writes and the recent rewrites. Names are used by every option.
 # prompt: a message to an AI; it has its own instruction and checks in prompts.py, gets the names, and is not kept as a recent rewrite.
-# deep: AI prompt, and after it what the writer did not think of. key: a row with a key of its own, so the numbers of the others stay as they are.
+# deep: AI prompt as Goal, Context, Action and Output, with blanks for what the AI would have to guess. key: a row with a key of its own, so the numbers of the others stay as they are.
 # reword: other words are the point, so a reply that is nearly the same as the text is asked again.
 # into: the reply is in the other language, always. Every other option but AI prompt can do that too, when it is asked to.
 # lines: every paragraph must stay a paragraph. window: the result opens in a window instead of replacing the text.
 OPTIONS = [
     dict(id='prompt', name=say('AI prompt'), hint=say('for Claude, ChatGPT'), prompt=True),
-    dict(id='deep', name=say('Deeper prompt'), hint=say('adds what is missing'), key='Shift+1', prompt=True, deep=True),
+    dict(id='deep', name=say('Deeper prompt'), hint=say('with blanks to fill'), key='Shift+1', prompt=True, deep=True),
     dict(id='proofread', name=say('Proofread'), lines=True, quick=True),
     dict(id='rewrite', name=say('Rewrite'), lines=True, style=True, reword=True),
     dict(id='friendly', name=say('Friendly'), lines=True, style=True, reword=True),
@@ -845,20 +845,20 @@ class Writer:
         for near, know, careful in ((around, True, ''), ('', True, ''), ('', False, prompts.CAREFUL)):
             system = self.system(option, self.memory.context(option, src, app) if know else '', near, bool(lines), src=src) + careful
             raw = checks.trim(src, self.ai.ask(system + fix, [f'<text>{lines or src}</text>'], **self.thinks(option), **self.another(know)))
-            cover, questions = [], []
-            if option.get('deep'):
-                raw, cover, questions = prompts.parts(raw)
-                # what is added may name a subject or ask, never bring a fact of its own
-                cover, questions = ([l for l in part if not added(src, l, names) and not strays(src, l) and not prompts.INFLATED.search(l)] for part in (cover, questions))
-            raw = raw if lines else prompts.untitled(src, raw)
+            deep = prompts.Deep(src, raw) if option.get('deep') else None
+            if deep:                                     # a blank may name a subject and ask, never bring a fact of its own
+                deep.pick(lambda b: not added(src, ' '.join(b), names) and not strays(src, ' '.join(b)) and (not prompts.INFLATED.search(b[1]) or re.search('[?؟]', b[1])))
+                raw = deep.text
+            raw = raw if lines or deep else prompts.untitled(src, raw)
             out = prompts.expand(src, raw)
             if not out:
                 hard, soft = ['Give the rewritten message, and use only line numbers that exist'], []
             else:
                 out = tens(src, keep_digits(src, keep_short(src, keep_greeting(src, no_new_sign_off(src, checks.letters(src, out))))))
-                hard, soft = prompts.problems(src, out)
+                whole, out = out, deep.plain(out) if deep else out
+                hard, soft = prompts.problems(src, out, bool(deep))
                 latin, size = arabic_share(src) < 0.3, count(src)      # a short clear message may stay as it is, a longer one was meant to be written again
-                if not lines and (not latin or not prompts.is_short(src) or prompts.RAMBLING.search(src)) and (size >= 25 and alike(src, out) > (0.8 if latin else 0.9) or size >= 20 and latin and alike(src, out) > 0.95):
+                if not lines and not deep and (not latin or not prompts.is_short(src) or prompts.RAMBLING.search(src)) and (size >= 25 and alike(src, out) > (0.8 if latin else 0.9) or size >= 20 and latin and alike(src, out) > 0.95):
                     soft.append('It was nearly the same as the message. Write it again from scratch: what the writer wants to reach first, then what the assistant needs to know, then what to do')
                 if lines and prompts.all_pasted(src, raw):
                     hard.append('The whole message is the writer\'s own, nothing in it is pasted. Rewrite all of it and use no [[line numbers]]')
@@ -872,21 +872,25 @@ class Writer:
                 new = added(src, out, names)
                 if new:
                     hard.append('These are not in the message: ' + ', '.join(new))
-            own = prompts.ideas(src, prompts.expand(src, re.sub(r'\[\[.*?\]\]', '', raw)) or '', 6 if option.get('deep') else 9) if out else []
-            if own and not option.get('deep'):
+            said = prompts.expand(src, re.sub(r'\[\[.*?\]\]', '', raw)) or ''
+            if deep:                                     # the goal is what the writer implies, in new words
+                _, goal, *rest = deep.own(re.sub(r'\[\[.*?\]\]', '', raw))
+                said = 'Goal: ' + goal.replace('\n', ' ') + '\n' + '\n'.join(rest)
+            own = prompts.ideas(src, said, 6 if deep else 9) if out else []
+            if own and not deep:
                 soft.append('It holds things the writer neither said nor implied (' + ', '.join(own[:8]) + '). Leave out what they would have to decide on')
-            if option.get('deep') and out:
+            if deep and out:
                 if own:
-                    hard.append('The message itself holds things the writer did not say (' + ', '.join(own[:8]) + '). Write only what the writer said there; ideas belong after @@COVER')
-                if count(src) >= 8 and not cover and not questions:
-                    soft.append('It had no @@COVER and @@ASK with something useful for this request')
-                out = prompts.with_more(out, cover, questions, arabic_share(src) > 0.5)
+                    hard.append('It says things the writer did not say (' + ', '.join(own[:8]) + '). Write only what the writer said; what they must decide on is a blank')
+                form = deep.problems(src, whole)
+                own, soft = own or not deep.titled and form, soft + form
+                out = deep.write(src, whole, arabic_share(src) > 0.3)
             if not hard and not soft:
                 return out
             self.rejected.append(('hard' if hard else 'soft', hard + soft, out or raw))
             log.info('prompt: %d problems, trying again', len(hard + soft))
             if not hard:
-                fallback = min(filter(None, (fallback, (bool(own), len(soft), len(' '.join(soft)), out if lines else prompts.untitled(src, out, True)))))
+                fallback = min(filter(None, (fallback, (bool(own), len(soft), len(' '.join(soft)), out if lines or deep else prompts.untitled(src, out, True)))))
             if fallback and len(self.rejected) > 1 and not fallback[0]:      # a small doubt after two tries: the check is probably too strict here
                 return fallback[-1]
             fix = '\n\nYour last answer was not good enough. ' + '. '.join(hard + soft) + '.'

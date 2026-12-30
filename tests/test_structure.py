@@ -49,11 +49,11 @@ class Short(unittest.TestCase):
     def test_the_model_only_sees_the_shape_that_fits(self):
         s = ask(SRC, GOOD)[1].ai.systems[0]; self.assertNotIn('Goal: ...', s); self.assertNotIn('\nGoal:', s); l = prompts.system(False); self.assertIn('Goal: ...', l); self.assertIn('\nGoal:', l)
 
-    def test_deeper_too(self):
-        src = 'make me a checklist for closing the shop at night , the staff forget the lights and the back door , keep it one page'
-        out = ask(src, 'Goal: a one-page checklist for closing the shop at night.\n\nMake me a one-page checklist for closing the shop at night. The staff forget the lights and the back door.\n@@COVER\n- Who has the keys\n@@ASK\n- Who closes the shop?', oid='deep')[0]
-        self.assertTrue(out.startswith('Make me a one-page checklist')); self.assertIn('Who has the keys', out)
-
+    def test_deeper_always_has_its_four_parts(self):
+        """There the user wants the titles, also for a short request; see tests/test_deeper.py."""
+        s = prompts.system(False, deep=True, short=True)
+        for x in ('Goal:', 'Context:', 'Action:', 'Output:'): self.assertIn('\n' + x + '\n', s)
+        self.assertNotIn('No title lines', s)
 
     def test_a_clear_short_request_may_stay_as_it_is(self):
         src = 'is it better to have one big file for all the sites or one for each site ? i update them every day and 3 other people read them'

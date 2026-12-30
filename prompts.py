@@ -59,13 +59,19 @@ def is_short(src):
     return len(re.findall(r"[\w'’]+", src)) < (30 if len(re.findall('[ء-ي]', src)) > 0.3 * len(src) else 40)
 
 
+def shown_as(shown):
+    return '\n\nEXAMPLES\n' + '\n'.join(f'<text>{a}</text>\n{b}' for a, b in shown)
+
+
 def system(arabic, numbered=False, deep=False, short=False):
     """The instruction, with examples in the language of the message and of the same size. numbered: pasted material hides how long the writer's own words are, so both ways are told."""
     lang = 'ar' if arabic else 'en'
     shown = [(a, b) for a, b in SHOWN[lang] if numbered or is_short(a) == short]
-    shown = shown[:-1] if deep and len(shown) > 2 else shown
+    if deep:
+        shown, how = SHOWN[lang][:1] + DEEP_SHOWN[lang], HOW['deep'].format(*PARTS[lang])
+        return ASK.format(how=how, language=LANGUAGE[lang], numbered=NUMBERED if numbered else '') + shown_as(shown)
     how = f"UP TO ABOUT 40 WORDS\n{HOW['short']}\nLONGER\n{HOW['long']}" if numbered else HOW['short' if short else 'long']
-    return ASK.format(how=how.replace('{goal}', GOAL[lang]), language=LANGUAGE[lang], numbered=NUMBERED if numbered else '') + (DEEPER if deep else '') + '\n\nEXAMPLES\n' + '\n'.join(f'<text>{a}</text>\n{b}' for a, b in shown) + (DEEP_SHOWN[lang] if deep else '')
+    return ASK.format(how=how.replace('{goal}', GOAL[lang]), language=LANGUAGE[lang], numbered=NUMBERED if numbered else '') + shown_as(shown)
 
 
 NUMBERED = """7. Each line starts with its number and "|". Pasted material (an email, log, error, table, code, list of results) is not rewritten or copied: write only its line numbers, as [[4-9]] or [[4]]. Put that last, on a line of its own, after the whole message; the message calls it "this" ("Make a chart from this. Only the totals."). Never use it for the writer's own words, such as a list of things they want: rewrite those like the rest. Leave the numbers out of everything else.
@@ -165,52 +171,176 @@ CAREFUL = """
 This time stay close to the writer's own words: every request and limit just as they said it, once, in the order it must happen."""
 
 
-# "Deeper prompt": the same instruction, then this. The two parts come back apart, so what the writer said can be checked as strictly as ever.
-DEEPER = """
+# "Deeper prompt": the same rules, but always Goal, Context, Action and Output (the user's own wish, 30 Dec 2026), and a blank for whatever the AI would have to guess.
+# A blank is a line of its own that ends in [brackets], so what the writer said can still be checked as strictly as ever, apart from what was added.
+PARTS = dict(en=('Goal', 'Context', 'Action', 'Output'), ar=('الهدف', 'السياق', 'المطلوب', 'الناتج'))
+HOW['deep'] = """- Always four parts, each title on a line of its own: "{0}:", "{1}:", "{2}:", "{3}:".
+- {0}: the result the writer wants, in one short sentence. Not the task in other words: when the message shows no more than the task, only a blank that asks what must be better when it is done.
+- {1}: what the assistant must know: how it is now, what goes wrong, who it is for, what is there already.
+- {2}: what the assistant must do, in the order it must happen, with the limits. Three or more steps become a numbered list.
+- {3}: what the assistant must hand back, and what it must be like, as far as the writer said so.
+- Each thing the writer said stands in one part only, also a deadline, a version or a place. Nothing is said twice.
 
-THEN GO DEEPER
-The message comes first, exactly by the rules above, with nothing of your own in it. After it always come two more parts, with what the writer did not think of. Only there may you add something.
-A line @@COVER, then 2 to 4 lines that start with "- ": what a good answer to this request should also cover.
-A line @@ASK, then 1 to 3 lines that start with "- ": the questions whose answers would change the result the most.
-- Think like someone who has done this job many times: what goes wrong, what is forgotten, who else is affected. What would fit any request ("a clear layout", "easy to use", "testing") is worth nothing.
-- A point names a subject and leaves the decision open: "What happens when a cake is ordered too late", never "Orders close at 6 PM". What only the writer knows is a question. Never make up a number, name, tool or taste.
-- Leave out what the message already answers, and never go against a limit: after "no payments for now" there is nothing about payments.
-- Short lines in plain words, in the language of the message.
-Only a short follow-up ("fix the second one too") gets neither part."""
-DEEP_SHOWN = dict(en="""
-<text>i want a page for the staff where they can see there shifts and ask for a day off, manager approve it from his phone , no login for now just a link</text>
-Build a page for the staff:
-1. They can see their shifts and ask for a day off.
-2. The manager approves requests from his phone.
-3. No login for now, just a link.
-@@COVER
-- What the staff see when a request is refused
-- Two people asking for the same day off
-- How a changed shift is noticed in time
-@@ASK
-- How many people are on the staff, and in how many places?
-- Where are the shifts kept today?""", ar="""
-<text>ابي صفحه للموظفين يشوفون فيها دوامهم و يطلبون اجازه و المدير يوافق من جواله ، بدون تسجيل دخول الحين بس رابط</text>
-أبي صفحة للموظفين:
-1. يشوفون فيها دوامهم ويطلبون إجازة.
+BLANKS
+What the writer did not say and the assistant would have to guess becomes a blank for the writer to fill in: a line of its own, "- Subject: [what to fill in?]", in the part where it belongs. Never guess it yourself, and never put a blank inside a sentence.
+- 3 to 5 blanks in all, and only those whose answer would change the result the most. Think like someone who has done this job many times: what do they ask before they start?
+- Also when the message can mean two things: "it", "the second one" or "version one" gets a blank that asks which.
+- A part the writer said nothing about gets only a blank.
+- Inside the brackets is a short question in plain words. It may name two or three choices ("[a list or a table?]"), never a number, name or fact the writer did not give.
+- No blank for what the message already answers or rules out: after "no payments for now" there is nothing about payments.
+Only a follow-up of a few words ("fix the second one too") stays one plain sentence, without parts and blanks."""
+DEEP_SHOWN = dict(en=[
+    ('before sending it to the printer the menu still has mistakes , read it and fix them then send it , and it should be in size a5', """Goal:
+The menu comes out right.
+
+Context:
+It still has mistakes, so it can't go to the printer yet.
+- Kind of mistakes: [spelling, prices or something else?]
+
+Action:
+1. Read the menu.
+2. Fix the mistakes.
+3. Then send it to the printer.
+- Printer: [who is it, and how do they want to get it?]
+
+Output:
+Size A5.
+- File: [which kind of file does the printer need?]"""),
+    ('i want a page for the staff where they can see there shifts and ask for a day off, manager approve it from his phone , no login for now just a link', """Goal:
+Staff know when they work and can get a day off without calling anyone.
+
+Context:
+- Staff: [how many people, and in how many places?]
+- Shifts today: [where are they kept now?]
+
+Action:
+Build a page where:
+1. The staff see their shifts and ask for a day off.
+2. The manager approves it from his phone.
+3. There is no login for now, just a link.
+- Two people who want the same day: [who decides, and how?]
+
+Output:
+- Form: [a finished page, or a plan for one first?]""")], ar=[
+    ('ابي صفحه للموظفين يشوفون فيها دوامهم و يطلبون اجازه و المدير يوافق من جواله ، بدون تسجيل دخول الحين بس رابط', """الهدف:
+الموظف يعرف دوامه بدون ما يسأل أحد.
+
+السياق:
+- الموظفين: [كم واحد، وفي كم فرع؟]
+- الدوام الحين: [وين مكتوب؟]
+
+المطلوب:
+أبي صفحة:
+1. الموظفين يشوفون فيها جدولهم ويطلبون إجازة.
 2. المدير يوافق من جواله.
 3. بدون تسجيل دخول الحين، بس رابط.
-@@COVER
-- وش يشوف الموظف إذا انرفض طلبه
-- لو اثنين طلبوا نفس اليوم
-@@ASK
-- كم موظف عندك، وفي كم فرع؟
-- وين الدوام مكتوب اليوم؟""")
-HEADINGS = dict(en=('Also cover:', 'Before you start, ask me:'), ar=('غطِّ أيضًا:', 'قبل أن تبدأ، اسألني:'))
+- لو اثنين طلبوا نفس اليوم: [مين يقرر؟]
+
+الناتج:
+- الشكل: [صفحة جاهزة أو خطة أول؟]""")])
+# For a part that came back empty, whichever model answered.
+EMPTY = dict(en=('What this is for: [what should be better when it is done?]', 'What you need to know: [how is it now, and who is it for?]', '', 'Form: [a list, a table, a document or a finished file?]'),
+             ar=('الغرض: [ما الذي سيتحسن بعد إنجازه؟]', 'ما يجب أن تعرفه: [ما الوضع الآن، ولمن هذا؟]', '', 'الشكل: [قائمة أو جدول أو مستند أو ملف جاهز؟]'))
+STILL_OPEN = dict(en='If I left anything in [brackets], ask me about it before you start. Do not assume anything.', ar='إذا تركت شيئًا بين [قوسين]، اسألني عنه قبل أن تبدأ، ولا تفترض شيئًا.')
+MARK = '\ue000'                                          # between the parts while they are checked as one text
+PART_LINE = re.compile(r'(?mi)^[ \t]*[#*_ \t]*(' + '|'.join(PARTS['en'] + PARTS['ar']) + r')(?:[ \t]+format)?[ \t]*[*_]*[ \t]*(?:[:：][*_]*[ \t]*|$)')
+BLANK = re.compile(r'\s*(?:[-*•]|\d+[.)])?\s*(?:([^\[\]\n]{1,80}?)\s*[:：][\s*_]*)?\[([^\[\]\n]*\w{2}[^\[\]\n]*)\][.\s]*')
+PASTED = re.compile(r'(?m)^[ \t]*(?:\[\[[\d\s–,-]+\]\][ \t]*)+$')
 
 
-def parts(raw):
-    """A reply of "Deeper prompt": the message, the points to cover, the questions."""
-    found = re.split(r'(?m)^\W*@@\s*(COVER|ASK)\b.*$', raw)
-    more = dict(COVER=[], ASK=[])
-    for name, text in zip(found[1::2], found[2::2]):
-        more[name] += [x for x in (re.sub(r'^\s*(?:[-*•]|\d+[.)])\s*', '', l).strip() for l in text.split('\n')) if x]
-    return found[0].strip(), more['COVER'], more['ASK']
+def only_here(src, said, rest):
+    """Words of the writer that would be lost without this sentence."""
+    words = lambda s: {w[:5] for w in re.findall(r'\w+', checks.fold(s).lower())} - set('a an the i my me we it its is in on of for to and or be want need new'.split())
+    return words(said) & words(src) - words(rest)
+
+
+class Deep:
+    """A reply of "Deeper prompt", taken apart. text: only what the writer said, the parts divided by MARK. blanks: for each part (subject, question)."""
+    def __init__(self, src, raw):
+        command = re.match(r'/[A-Za-z][\w:-]+', src)
+        if command:                                      # it only works at the very start
+            raw = re.sub(rf'{re.escape(command[0])}(?![\w:-])[ \t]*', '', raw)
+        pasted = ' '.join(m.strip() for m in PASTED.findall(raw))
+        found = PART_LINE.split(PASTED.sub('', raw))
+        self.titled = len(found) > 1
+        lead, own = found[0].strip() if self.titled else '', ['', '', '', '']
+        for name, text in zip(found[1::2], found[2::2]):
+            i = next(i for p in PARTS.values() for i, n in enumerate(p) if n == name.capitalize())
+            own[i] = (own[i] + '\n' + text.strip()).strip()
+        if not self.titled:
+            own[2] = found[0].strip()
+        elif not own[2] and '\n\n' in own[0]:            # it only gave the goal a title
+            own[0], own[2] = (x.strip() for x in own[0].split('\n\n', 1))
+        self.blanks = [[], [], [], []]
+        for i, text in enumerate(own):
+            keep = []
+            for line in text.split('\n'):
+                m = BLANK.fullmatch(line)
+                if m and '[' + m[2] + ']' not in src and count(m[1] or '') <= 8:
+                    self.blanks[i].append(((m[1] or '').strip(' *_:'), m[2].strip()))
+                else:
+                    keep.append(line)
+            own[i] = '\n'.join(keep).strip()
+        self.command = command[0] if command else ''
+        self.text = ('\n\n' + MARK + '\n').join([(self.command + '\n' + lead).strip(), *own, pasted])
+
+    def own(self, text=None):
+        """What the writer said, by part: what stands before the goal, the four parts, the pasted lines."""
+        return [x.strip() for x in (self.text if text is None else text).split(MARK)]
+
+    def plain(self, text=None):
+        return '\n\n'.join(x for x in self.own(text) if x)
+
+    def pick(self, good):
+        """The blanks that may stay: the first of each part goes before the second, five in all."""
+        seen, left = set(), 5
+        lists = [[b for b in part if good(b) and not (b in seen or seen.add(b))] for part in self.blanks]
+        kept = [[], [], [], []]
+        for turn in range(3):
+            for i, part in enumerate(lists):
+                if turn < len(part) and left:
+                    kept[i].append(part[turn]); left -= 1
+        self.blanks = kept
+
+    def problems(self, src, text):
+        """What is wrong with the form of it."""
+        _, *own, _ = self.own(text)
+        names = PARTS['ar' if len(re.findall('[ء-ي]', src)) > 0.3 * len(src) else 'en']
+        if not self.titled:
+            return [] if count(src) < 8 else ['It was not in four parts. Write the titles ' + ', '.join(f'"{n}:"' for n in names) + ', each on a line of its own, and blanks for what is missing']
+        wrong = []
+        if not own[2]:
+            wrong.append(f'"{names[2]}:" does not say what to do')
+        if any('[' in x and re.search(r'\[[^\[\]\n]*\w{2}[^\[\]\n]*\]', re.sub(r'\[\[.*?\]\]', '', x)) and '[' not in src for x in own):
+            wrong.append('A blank in [brackets] stands on a line of its own, never inside a sentence')
+        if not any(self.blanks):
+            wrong.append('It had no blanks with a useful question for this request')
+        lines = [[s for s in map(stems, re.split(r'\n|(?<=[.!?؟])\s', x)) if len(s) > 3] for x in own]
+        if any(len(a & b) >= 0.8 * min(len(a), len(b)) for i in range(4) for j in range(i) for a in lines[i] for b in lines[j]):
+            wrong.append('Two parts say the same thing. Say each thing once, in the part where it belongs')
+        said = checks.fold(src).lower()
+        often = [w for w in re.findall(r"[^\W\d_]{4,}", src) if w.lower() not in COMMON and len(re.findall(re.escape(checks.fold(w).lower()[:5]), said)) == 1
+                 and sum(checks.fold(w).lower()[:5] in checks.fold(x).lower() for x in own) > 2]
+        if len(set(often)) > 1 or any(re.search('[A-Z]', w) for w in often):      # what it is all about, such as "menu", may come back
+            wrong.append('Said in three parts, once is enough: ' + ', '.join(dict.fromkeys(often)))
+        return wrong
+
+    def write(self, src, text, arabic):
+        """The message as the writer gets it."""
+        lead, *own, pasted = self.own(text)
+        if not self.titled and count(self.plain(text)) < 12:
+            return self.plain(text)
+        lang, out = 'ar' if arabic else 'en', [lead]
+        for i, most in ((0, 99), (3, 6)):                # a goal that is only the task again, an output such as "The page."
+            rest = '\n'.join(own[:i] + own[i + 1:])
+            again = i == 3 or any(len(a & stems(own[0])) >= 0.8 * min(len(a), len(stems(own[0]))) for a in map(stems, own[2].split('\n')) if len(a) > 3)
+            if again and not self.blanks[i] and 0 < count(own[i]) <= most and not only_here(src, own[i], rest):
+                own[i] = ''
+        for name, said, blanks, empty in zip(PARTS[lang], own, self.blanks, EMPTY[lang]):
+            lines = [f'- {a}: [{b}]' if a else f'- [{b}]' for a, b in blanks] or ([] if said or not empty else ['- ' + empty])
+            out.append(f'{name}:\n' + '\n'.join(filter(None, [said, *lines])))
+        return '\n\n'.join(filter(None, [*out, STILL_OPEN[lang], pasted]))
+
 
 # Words any clear request may use; they bring nothing of their own.
 PLAIN = set('create build make write plan give find show tell explain check with that this these those from into than then when where which while each does should must need needs want have has been being also following requirements features fields include includes including excluding limit limited maximum minimum request requests entries between because since their they them there through using collects lets allow allows avoiding limiting instead without cannot'.split())
@@ -222,13 +352,6 @@ def ideas(src, out, most=6):
     have, mine = words(src), words(re.sub(r'(?m)^Goal:.*$|^What happens now:', '', out))      # the goal is what the writer implies, in new words
     new = [w for w in mine if w not in have and w not in PLAIN and not any(w[:4] == h[:4] for h in have) and not difflib.get_close_matches(w, have, 1, 0.75)]
     return new if len(new) > most and len(new) > 0.4 * len(mine) else []
-
-
-def with_more(out, cover, ask, arabic):
-    for title, lines in zip(HEADINGS['ar' if arabic else 'en'], (cover[:4], ask[:3])):
-        if lines:
-            out += f'\n\n{title}\n' + '\n'.join('- ' + l for l in lines)
-    return out
 
 
 def all_pasted(src, out):
@@ -256,7 +379,7 @@ def count(s):
     return len(re.findall(r'\S+', s))
 
 
-def problems(src, out):
+def problems(src, out, deep=False):
     """What is wrong with a reply, in words the model can act on: (must not pass, worth one more try)."""
     hard, soft = [], []
     gone = [t for t in dict.fromkeys(m[0].rstrip('.,;:!?)') for m in EXACT.finditer(src)) if t not in out]
@@ -286,7 +409,7 @@ def problems(src, out):
     for what, rule in (('a limit ("only", "just")', ONLY), ('the order of things ("first", "before")', FIRST)):
         if rule is ONLY and not re.search(r'\bonly\b|فقط', src, re.I) or rule is FIRST and not re.search(r'\bfirst\b|\bbefore\b(?!\s+(?:it|they|the page)\s+(?:even\s+)?(?:opens?|loads?|appears?|finish\w*))|قبل', src, re.I):
             continue
-        if not rule.search(out):
+        if not rule.search(out) and not (deep and rule is FIRST and re.search(r'(?m)^\s*2[.)]\s', out)):      # numbered steps are an order
             soft.append('It lost ' + what)
     if is_short(src) and TITLE.search(out) and not TITLE.search(src):
         soft.append('It is one short request, so no title lines such as "Goal:". Write plain sentences that say each thing once, in the order it must happen')
@@ -322,7 +445,7 @@ def problems(src, out):
     gone = left_out(src, out)
     if gone:
         soft.append('It left out a part of what the writer tells: ' + ', '.join(gone[:8]))
-    other = swapped(src, out) if count(src) < 12 else []      # a short one keeps its words; a longer one is written again
+    other = swapped(src, out) if count(src) < 12 and not deep else []      # a short one keeps its words; a longer one is written again
     if other:
         soft.append('The writer did not use these words, keep theirs: ' + '، '.join(other))
     if '—' in out and '—' not in src:
