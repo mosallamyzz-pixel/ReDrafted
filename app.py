@@ -218,7 +218,7 @@ class App:
             status = say('Bold, italic or underline in it will be lost.')
         into = translate.other(self.text)
         self.show('popup', dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
-                                options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window'))) for o in OPTIONS]), near_pointer=True)
+                                options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS]), near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
         threading.Thread(target=self.connect, args=(self.writer.ai,), daemon=True).start()
 

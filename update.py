@@ -5,7 +5,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, tempfile, time, urllib.r
 from engine import HERE, STATE, Problem, log
 from words import known, say
 
-VERSION = '1.8'                                          # the only place it is written; share/build.py reads it here
+VERSION = '1.9'                                          # the only place it is written; share/build.py reads it here
 REPO = 'mosallamyzz-pixel/ReDrafted'
 PAGE = f'https://github.com/{REPO}/releases/latest'
 API, FILES = f'https://api.github.com/repos/{REPO}/releases/latest', f'https://github.com/{REPO}/releases/download/'
@@ -63,7 +63,7 @@ def latest(open_=urllib.request.urlopen):
         return read(json.loads(r.read(4 << 20)))
 
 
-def download(info, say=lambda percent: None, stop=lambda: False, open_=urllib.request.urlopen):
+def download(info, tell=lambda percent: None, stop=lambda: False, open_=urllib.request.urlopen):
     """The path of the checked setup file, or None when it was stopped."""
     folder = tempfile.mkdtemp(prefix=FOLDER)
     path, sha, got, told = os.path.join(folder, SETUP), hashlib.sha256(), 0, -1
@@ -80,7 +80,7 @@ def download(info, say=lambda percent: None, stop=lambda: False, open_=urllib.re
                 percent = min(100, got * 100 // info['size'])
                 if percent >= told + 5 or percent == 100 != told:
                     told = percent
-                    say(percent)
+                    tell(percent)
     except OSError as e:
         log.info('download: %s', e)
         raise Problem(say('The download did not work. Check your connection, then try again.'))

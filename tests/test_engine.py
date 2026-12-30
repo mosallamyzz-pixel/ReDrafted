@@ -787,6 +787,15 @@ class NewVersions(unittest.TestCase):
         with self.assertRaises(e.Problem): update.download(info, open_=lambda *a, **k: Web(SETUP, 'http://example.com/x'))
         update.tidy(); self.assertFalse(os.path.exists(path))
 
+    def test_a_failed_download_says_why_in_both_languages(self):
+        def offline(*a, **k): raise OSError('no connection')
+        info = update.read(release())
+        for open_, start in ((lambda *a, **k: Web(SETUP[:-1] + b'!'), 'The file did not arrive whole'), (lambda *a, **k: Web(SETUP, 'http://example.com/x'), 'The download led to an unsafe address'), (offline, 'The download did not work')):
+            seen = []
+            with self.subTest(start), self.assertRaises(e.Problem) as p: update.download(info, seen.append, open_=open_)
+            why = str(p.exception); self.assertTrue(why.startswith(start), why); self.assertRegex(why.ar, '[ء-ي]'); self.assertTrue(all(type(x) is int for x in seen), seen)
+        update.tidy()
+
     def test_closing_the_page_stops_the_download(self):
         self.assertIsNone(update.download(update.read(release()), open_=lambda *a, **k: Web(SETUP), stop=lambda: True))
 

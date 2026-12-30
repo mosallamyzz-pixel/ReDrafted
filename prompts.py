@@ -99,6 +99,63 @@ CAREFUL = """
 This time change as little as possible: correct the spelling, grammar and punctuation, and split sentences that run on. Keep every other word, in the same order."""
 
 
+# "Deeper prompt": the same instruction, then this. The two parts come back apart, so what the writer said can be checked as strictly as ever.
+DEEPER = """
+
+THEN GO DEEPER
+Everything above is about the message itself: write it first, exactly by those rules, with nothing added to it. After it, in two parts of their own, comes what the writer did not think of. Only here may you add something.
+A line @@COVER, then 2 to 4 lines that start with "- ": what a good answer to this request should also cover.
+A line @@ASK, then 1 to 3 lines that start with "- ": the questions whose answers would change the result the most.
+- Think about this one request the way someone who has done this job many times would: what goes wrong, what is forgotten, who else is affected, what the answer should look like to be useful. Something that would fit any request ("a clear layout", "easy to use", "testing") is worth nothing.
+- A point names a subject and leaves the decision open: "What happens when a cake is ordered too late", never "Orders close at 6 PM".
+- Never make up a number, date, name, price, tool, colour or taste. What only the writer knows (budget, deadline, who it is for, how many) is a question.
+- Never ask or bring up what the message already answers. Never go against a limit or make the job bigger: after "no payments for now" there is nothing about payments.
+- Short lines in plain words, in the language of the message.
+- A short follow-up that leans on the conversation ("fix the second one too", "yes do it") gets neither part: only the message.
+
+EXAMPLE
+<text>i want a page for the staff where they can see there shifts and ask for a day off, manager approve it from his phone , no login for now just a link</text>
+Build a page for the staff:
+1. They can see their shifts and ask for a day off.
+2. The manager approves requests from his phone.
+3. No login for now, just a link.
+@@COVER
+- What the staff see when a request is refused
+- Two people asking for the same day off
+- How a changed shift is noticed in time
+@@ASK
+- How many people are on the staff, and in how many places?
+- Where are the shifts kept today?"""
+HEADINGS = dict(en=('Also cover:', 'Before you start, ask me:'), ar=('غطِّ أيضًا:', 'قبل أن تبدأ، اسألني:'))
+
+
+def parts(raw):
+    """A reply of "Deeper prompt": the message, the points to cover, the questions."""
+    found = re.split(r'(?m)^\W*@@\s*(COVER|ASK)\b.*$', raw)
+    more = dict(COVER=[], ASK=[])
+    for name, text in zip(found[1::2], found[2::2]):
+        more[name] += [x for x in (re.sub(r'^\s*(?:[-*•]|\d+[.)])\s*', '', l).strip() for l in text.split('\n')) if x]
+    return found[0].strip(), more['COVER'], more['ASK']
+
+# Words any clear request may use; they bring nothing of their own.
+PLAIN = set('create build make write plan give find show tell explain check with that this these those from into than then when where which while each does should must need needs want have has been being also following requirements features fields include includes including excluding limit limited maximum minimum request requests entries between because since their they them there through using collects lets allow allows avoiding limiting instead without cannot'.split())
+
+
+def ideas(src, out):
+    """Words in the message that the writer did not use, when there are so many that they must be ideas of the AI. Its place for those is below."""
+    words = lambda s: list(dict.fromkeys(re.findall(r"[a-z]{4,}", s.lower())))
+    have, mine = words(src), words(out)
+    new = [w for w in mine if w not in have and w not in PLAIN and not any(w[:4] == h[:4] for h in have) and not difflib.get_close_matches(w, have, 1, 0.75)]
+    return new if len(new) > 6 and len(new) > 0.4 * len(mine) else []
+
+
+def with_more(out, cover, ask, arabic):
+    for title, lines in zip(HEADINGS['ar' if arabic else 'en'], (cover[:4], ask[:3])):
+        if lines:
+            out += f'\n\n{title}\n' + '\n'.join('- ' + l for l in lines)
+    return out
+
+
 def all_pasted(src, out):
     """The reply points to the whole message, so it would stand there twice: rewritten, and as it was."""
     there = {i for i, l in enumerate(src.split('\n'), 1) if l.strip()}

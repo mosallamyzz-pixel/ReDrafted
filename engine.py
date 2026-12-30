@@ -25,6 +25,7 @@ log = logging.getLogger('rewrite')
 
 # style: also gets the notes on how he writes and the recent rewrites. Names are used by every option.
 # prompt: a message to an AI; it has its own instruction and checks in prompts.py, gets the names, and is not kept as a recent rewrite.
+# deep: AI prompt, and after it what the writer did not think of. key: a row with a key of its own, so the numbers of the others stay as they are.
 # reword: other words are the point, so a reply that is nearly the same as the text is asked again.
 # into: the reply is in the other language, always. Every other option but AI prompt can do that too, when it is asked to.
 # lines: every paragraph must stay a paragraph. window: the result opens in a window instead of replacing the text.
@@ -32,6 +33,7 @@ REWORD = (' The writer picked this because they want other wording: the facts ar
           ' What must not change is the meaning: "before Thursday" does not become "by Thursday", "maybe" does not become "likely", "not sure" stays a doubt, "only" and "don\'t" stay, a request stays as urgent as it was, who does what and for whom stays as it was ("send me the file" keeps "me". "To be sent today" does not say who, so it becomes "This will be sent today", never "Please send this today" or "We will send this today"), and nobody is blamed or thanked who was not.')
 OPTIONS = [
     dict(id='prompt', name=say('AI prompt'), hint=say('for Claude, ChatGPT'), prompt=True, ask=''),
+    dict(id='deep', name=say('Deeper prompt'), hint=say('adds what is missing'), key='Shift+1', prompt=True, deep=True, ask=''),
     dict(id='proofread', name=say('Proofread'), lines=True, quick=True,
          ask="Correct the spelling, grammar and punctuation, also the tense (\"is not working since Monday\" becomes \"has not been working since Monday\") and a full stop that is missing after a whole sentence. Change nothing else: keep the writer's words, order and style."),
     dict(id='rewrite', name=say('Rewrite'), lines=True, style=True, reword=True,
@@ -694,7 +696,7 @@ class Writer:
 
     def system(self, option, context, around='', change='', into=''):
         if option.get('prompt'):
-            s = prompts.ASK.format(numbered=prompts.NUMBERED if change else '')
+            s = prompts.ASK.format(numbered=prompts.NUMBERED if change else '') + (prompts.DEEPER if option.get('deep') else '')
         else:
             free = option.get('free')
             s = (FREE if free else RULES).format(task=option['ask'] + change + (translate.TASK.format(into=translate.INTO[into]) if into else ''), language=translate.rule(into) if into else FREE_SAME if free else SAME)
@@ -769,6 +771,11 @@ class Writer:
         for near, know, careful in ((around, True, ''), ('', True, ''), ('', False, prompts.CAREFUL)):
             system = self.system(option, self.memory.context(option, src, app) if know else '', near, bool(lines)) + careful
             raw = self.ai.ask(system + fix, [f'<text>{lines or src}</text>'])
+            cover, questions = [], []
+            if option.get('deep'):
+                raw, cover, questions = prompts.parts(raw)
+                # what is added may name a subject or ask, never bring a fact of its own
+                cover, questions = ([l for l in part if not added(src, l, names) and not strays(src, l) and not prompts.INFLATED.search(l)] for part in (cover, questions))
             out = prompts.expand(src, raw)
             if not out:
                 hard, soft = ['Give the rewritten message, and use only line numbers that exist'], []
@@ -789,6 +796,13 @@ class Writer:
                 new = added(src, out, names)
                 if new:
                     hard.append('These are not in the message: ' + ', '.join(new))
+            if option.get('deep') and out:
+                own = prompts.ideas(src, prompts.expand(src, re.sub(r'\[\[.*?\]\]', '', raw)) or '')
+                if own:
+                    hard.append('The message itself holds things the writer did not say (' + ', '.join(own[:8]) + '). Write only what the writer said there; ideas belong after @@COVER')
+                if count(src) >= 8 and not cover and not questions:
+                    soft.append('It had no @@COVER and @@ASK with something useful for this request')
+                out = prompts.with_more(out, cover, questions, arabic_share(src) > 0.5)
             if not hard and not soft:
                 return out
             self.rejected.append(('hard' if hard else 'soft', hard + soft, out or raw))

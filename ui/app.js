@@ -52,10 +52,12 @@ function popup(d) {
   $('ask').placeholder = t(writing ? 'Say what to write' : 'Or say what to change');
   $('empty').hidden = !writing || !!d.status; $('rows').hidden = writing;
   status(d.status || '', d.bad);
+  let nth = 0;                     // a row with a key of its own does not count, so 1 to 9 and 0 stay where they are
+  for (const o of options) o.digit = o.key ? '' : String(++nth % 10);
   $('rows').replaceChildren(...options.map((o, i) => {
     const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small');
-    n.textContent = (i + 1) % 10; b.append(n, o.name, s); b.tabIndex = -1;
-    b.className = 'row' + (i && (o.window !== options[i - 1].window || options[i - 1].id === 'prompt') ? ' split' : '');
+    n.textContent = o.digit || o.key.replace(/^Shift./, '⇧'); b.append(n, o.name, s); b.tabIndex = -1;
+    b.className = 'row' + (i && (o.window !== options[i - 1].window || options[i - 1].id === 'deep') ? ' split' : '');
     b.onclick = () => pick(i); b.onmousemove = () => mark(i);
     return b;
   }));
@@ -72,12 +74,12 @@ function switches() {
   $('into').querySelector('span').textContent = into === 'en' ? t(swap ? 'Answer in English instead: on' : 'Answer in English instead: off') : t(swap ? 'Answer in Arabic instead: on' : 'Answer in Arabic instead: off');
   options.forEach((o, i) => { const r = $('rows').children[i]; if (r) r.querySelector('small').textContent = swap && follows(o) ? t(into === 'en' ? 'in English' : 'in Arabic') : o.hint; });
 }
-const follows = o => o.id !== 'prompt' && o.id !== 'translate';
+const follows = o => o.id !== 'prompt' && o.id !== 'deep' && o.id !== 'translate';
 function pick(i, change = '') {
   if (busy) return;
   if (!change) mark(i);
   busy = true; $('popup').classList.add('busy'); $('ask').readOnly = true;
-  status(t(writing ? 'Writing…' : change ? 'Changing it…' : options[i].window ? 'Reading it…' : options[i].id === 'prompt' ? 'Making it clearer…' : options[i].id === 'translate' ? 'Translating…' : 'Rewriting…'));
+  status(t(writing ? 'Writing…' : change ? 'Changing it…' : options[i].window ? 'Reading it…' : options[i].id === 'prompt' ? 'Making it clearer…' : options[i].id === 'deep' ? 'Going deeper…' : options[i].id === 'translate' ? 'Translating…' : 'Rewriting…'));
   clearTimeout(slow); slow = setTimeout(() => { if (busy && view === 'popup') status(t('It is slow right now. Still trying…')); }, 5000);
   api().pick(change ? (writing ? 'write' : 'custom') : options[i].id, change, swap);
 }
@@ -90,12 +92,12 @@ document.addEventListener('keydown', e => {
   if (view === 'start' && recording) return record(e);
   if (e.key === 'Escape') { e.preventDefault(); return close_(); }
   if (view !== 'popup' || busy || e.isComposing) return;
-  const typed = $('ask').value.trim(), digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code), nth = digit && (+digit[1] + 9) % 10;
+  const typed = $('ask').value.trim(), digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code), row = digit ? options.findIndex(o => e.shiftKey ? o.key === 'Shift+' + digit[1] : o.digit === digit[1]) : -1;
   if (e.key === 'Enter' && document.activeElement.closest('footer')) return;
   if (e.key === 'Enter') { e.preventDefault(); if (typed) pick(at, typed); else if (!writing) pick(at); }
   else if (writing) return;
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark((at + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length); }
-  else if (digit && !typed && !e.shiftKey && !e.ctrlKey && !e.altKey && options[nth]) { e.preventDefault(); pick(nth); }
+  else if (row >= 0 && !typed && !e.ctrlKey && !e.altKey) { e.preventDefault(); pick(row); }
 });
 function close_() { recording = false; clearTimeout(waiting); flush(); api().close(); }
 for (const x of document.querySelectorAll('.x')) x.onclick = close_;

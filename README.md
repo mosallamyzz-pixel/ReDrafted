@@ -7,6 +7,7 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 | Key | Option | What it does |
 |---|---|---|
 | 1 | AI prompt | Makes a message to Claude, ChatGPT or another AI clearer |
+| Shift+1 | Deeper prompt | The same, and below it what you may not have thought of: points to cover and questions the AI should ask you |
 | 2 | Proofread | Corrects mistakes and changes nothing else |
 | 3 | Rewrite | The same message, said better |
 | 4 | Friendly | A warmer tone |
@@ -43,7 +44,8 @@ A reply is only used when it passes these checks. Otherwise the AI is asked agai
 - A "don't", "only", "before" or day was not lost, and no urgency was invented.
 - A translation is really in the other language.
 - Rewrite, Friendly and Professional really changed the wording.
-- In AI prompt, pasted errors, emails, tables and code come back word for word.
+- In Deeper prompt, your own message passes the same checks as in AI prompt. Suggestions stay under headings of their own, and one with a number you did not give is dropped.
+- In AI prompt and Deeper prompt, pasted errors, emails, tables and code come back word for word.
 
 These checks catch common mistakes, not every one. Read the result before you send it.
 
@@ -86,6 +88,7 @@ python tests/test_engine.py
 python tests/test_fill.py
 python tests/test_translate.py
 python tests/test_words.py
+python tests/test_deeper.py
 ```
 
 They run offline and do not touch your keys or your memory.
