@@ -8,7 +8,7 @@ import app, prompts, words
 
 SRC = 'the search in the app is not working good , i type the name and it gives me other names , sometimes nothing , mostly in arabic , can you see whats the problem'
 GOAL = 'Typing a name in the search of the app finds that name, also in Arabic.'
-BODY = "Goal: typing a name in the app's search should find that name, in Arabic too.\n\nNow it gives me other names, or sometimes nothing, mostly when I search in Arabic.\n\nFind the problem and tell me what it is."
+BODY = "When I type a name in the app's search, it gives me other names, or sometimes nothing, mostly in Arabic. Find the problem and tell me what it is."
 LOST = "The app doesn't work well. Check it and tell me what the problem is. It happens mostly in Arabic, and sometimes there is nothing."
 
 
@@ -59,8 +59,8 @@ class Examples(unittest.TestCase):
         self.assertTrue(any('how it is now' in x for x in prompts.problems(src, out)[1]))
 
     def test_it_says_what_to_do(self):
-        src = 'the report is nice but my manager only reads the first page and he wants to know if we are good or not , the tables i still need them'
-        end = 'Goal: my manager sees on the first page if we are good or not.\n\nWhat happens now: he only reads the first page. I still need the tables.'
+        src = 'the report is nice but my manager only reads the first page and he wants to know if we are good or not , the tables i still need them because the accountant uses them every month to check the numbers'
+        end = 'Goal: my manager sees on the first page if we are good or not.\n\nWhat happens now: he only reads the first page. I still need the tables, because the accountant uses them every month to check the numbers.'
         self.assertTrue(any('what to do' in x for x in prompts.problems(src, end)[1])); self.assertEqual(prompts.problems(src, end + '\n\nPut the answer on the first page and keep the tables.')[1], [])
 
     def test_telling_is_no_order(self):
@@ -92,7 +92,7 @@ class OnlyTheGoal(unittest.TestCase):
 class Arabic(unittest.TestCase):
     SRC = 'ابي صفحه للموظفين يشوفون فيها دوامهم و يطلبون اجازه و المدير يوافق من جواله بس بدون تسجيل دخول الحين لانهم ينسون الارقام السريه'
     def test_a_long_message_may_get_other_words(self):
-        self.assertEqual(prompts.problems(self.SRC, 'الهدف: الموظفين يعرفون دوامهم ويطلبون الإجازة بسهولة.\n\nأبي صفحة لهم:\n1. يشوفون دوامهم.\n2. يطلبون إجازة.\n3. المدير يوافق من جواله.\n4. بدون تسجيل دخول الحين، لأنهم ينسون الأرقام السرية.')[1], [])
+        self.assertEqual(prompts.problems(self.SRC, 'أبي صفحة للموظفين:\n1. يشوفون دوامهم.\n2. يطلبون إجازة.\n3. المدير يوافق من جواله.\n4. بدون تسجيل دخول الحين، لأنهم ينسون الأرقام السرية.')[1], [])
 
     def test_but_dialect_stays_dialect(self):
         self.assertTrue(any('dialect' in x for x in prompts.problems(self.SRC, 'الهدف: أن يتمكن الموظفون من معرفة جداولهم.\n\nأريد صفحة يطّلع فيها الموظفون على مواعيد عملهم ويقدّمون طلبات الإجازة، ويوافق المدير من هاتفه، بدون تسجيل دخول حاليًا.')[1]))

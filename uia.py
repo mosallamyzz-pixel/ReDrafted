@@ -172,6 +172,19 @@ class UIA:
         return text
 
     @staticmethod
+    def name(el):
+        """What the field is called, such as Subject."""
+        return el.string(23)
+
+    @classmethod
+    def sides(cls, pattern, sel, limit=600):
+        """What stands in the field before and after the selection."""
+        before, after = cls.box(pattern), cls.box(pattern)
+        before.move(END, sel, START)
+        after.move(START, sel, END)
+        return before.text(limit), after.text(limit)
+
+    @staticmethod
     def selection(pattern):
         """The selected range; empty when there is only a cursor."""
         arr = pattern.get(5)

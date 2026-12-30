@@ -3,6 +3,7 @@ import difflib, http.client, json, logging, os, queue, re, threading, time
 
 import keyfile
 import checks
+import mail as mailing
 import prompts
 import rewrites
 import translate
@@ -644,13 +645,28 @@ def greeting_lost(src, out):
 
 
 def nearly_same(src, out):
-    return count(src) >= 8 and alike(src, out) > 0.75
+    return count(src) >= 8 and alike(src, out) > 0.7      # in recorded replies a rewrite kept up to 68% of the wording, a copy 72% or more
 
 
 DAYS = re.compile(r'\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december|tomorrow|yesterday|today)\b|(?:الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)(?!\w)')
 
 
 LOST = ('It lost what must not happen', 'It lost a limit')      # of what shifted() finds, this is never let through
+
+
+def to_them(src, out):
+    """The writer speaks to Nora: "Could Nora send it?" is "Could you send it?"."""
+    name = checks.called(src)
+    return re.sub(rf'\b(Could|Can|Would|Will) {re.escape(name)} (?=[a-z])', r'\1 you ', out, flags=re.I) if name else out
+
+
+def named(src, out):
+    """The person the writer speaks to is still called by name."""
+    name = checks.called(src)
+    if not name or re.search(rf'\b{re.escape(name)}\b', out, re.I):
+        return out
+    first = out[0].lower() if re.match(r'(?:Could|Can|Would|Will|Please|The|We|You|When|If|It|This)\b', out) else out[0]
+    return f'{name[0].upper()}{name[1:]}, {first}{out[1:]}'
 
 
 def shifted(src, out):
@@ -707,15 +723,15 @@ class Writer:
     def __init__(self, memory=None, ai=None):
         self.memory, self.ai = memory or Memory(), ai or Gemini()
 
-    def system(self, option, context, around='', change='', into='', src=''):
+    def system(self, option, context, around='', change='', into='', src='', mail=False):
         """What the AI is told. change: for "Custom" what to do; for a prompt, that its lines are numbered. src: the text, for examples in its language."""
         arabic = arabic_share(src) > 0.3
         if option.get('prompt'):
-            s = prompts.system(arabic, bool(change), bool(option.get('deep')))
+            s = prompts.system(arabic, bool(change), bool(option.get('deep')), prompts.is_short(src))
         elif option.get('free'):
             s = FREE.format(task=option['ask'] + change + (translate.TASK.format(into=translate.INTO[into]) if into else ''), language=translate.rule(into) if into else FREE_SAME)
         else:
-            s = rewrites.system(option, arabic, into, change)
+            s = rewrites.system(option, arabic, into, change, mail)
         if context:
             s += ABOUT.format(alphabet='' if into else ', and in the alphabet they typed it in') + '\n' + context
         if around:
@@ -732,8 +748,9 @@ class Writer:
         """The last try goes to another model: one that got it wrong twice will not get it right."""
         return {} if know else dict(avoid=getattr(self.ai, 'used', ''))
 
-    def run(self, option, text, app='', around='', change='', into=''):
-        """The rewritten text, in the language `into` ('en', 'ar') or in its own. Memory goes along with every request; a reply that takes facts from it, or makes them up, is thrown away."""
+    def run(self, option, text, app='', around='', change='', into='', mail=None):
+        """The rewritten text, in the language `into` ('en', 'ar') or in its own. Memory goes along with every request; a reply that takes facts from it, or makes them up, is thrown away.
+        mail: in an email program, whether the greeting and the closing are missing."""
         src = plain(text).strip()
         if not src:
             raise Problem(say('There is no text to work with.'))
@@ -745,30 +762,41 @@ class Writer:
             return self.prompt(option, src, app, around)
         into = into or (other(src) if option.get('into') else '')
         names, fix, secret, safe, self.rejected = self.memory.names(), '', False, [], []
+        mail, ends = mail if option.get('reword') else None, {}       # ends: the greeting and closing that came with each reply
         fixed = not option.get('free')                    # one of the keys, not a wish of the writer's own
         # First with everything. If something is wrong with the reply: again, told what was wrong. Last: without the memory, and by another model.
         for recent, near, know in ((True, around, True), (False, '', True), (False, '', False)):
             context = self.memory.context(option, src, app, recent) if know else ''
-            system = self.system(option, context, near, change, into, src) + ('' if secret and not know else fix)
-            out = self.ai.ask(system, [turn], models, **self.thinks(option), **self.another(know))
+            system = self.system(option, context, near, change, into, src, bool(mail and mail[0])) + ('' if secret and not know else fix)
+            try:
+                out = self.ai.ask(system, [turn], models, **self.thinks(option), **self.another(know))
+            except Problem:
+                if not safe:
+                    raise
+                break                                    # the limit was reached, but there is a reply that can be used
             out = checks.letters(src, checks.trim(src, out)) if fixed else out
             out = checks.no_empty_heading(out) if option['id'] == 'summary' else out
+            parts = mailing.split(out, src) if mail else ('', '', out, '')
+            out, whole = parts[2], (lambda s: f'{parts[0]} {parts[1]}, {s}'.strip() if mail and into else s)
             out = translate.marks(out.translate(DIGITS), into) if into else keep_greeting(src, out)
             if not option.get('window') and not option.get('free'):
                 out = tens(src, keep_digits(src, keep_short(src, no_new_sign_off(src, keep_breaks(src, out)))))
             if option.get('reword'):
+                out = out if into else to_them(src, out)
                 out = re.sub(r'^(?:hi|hello|hey|dear|good)\b', lambda m: m[0].capitalize(), out)
                 out = re.sub(r'^Hey\b([^\n,.!]{0,30}),?(?=[ \t]*\n)', r'Hello\1,', out) if option['id'] == 'professional' else out
-            taken = [] if option.get('free') else added(src + change, out, names if know or not into else {})
+            taken = [] if option.get('free') else added(src + change, whole(out), names if know or not into else {})
             taken = translate.taken(taken, src, into) if into else taken
-            odd = [] if option.get('free') else strays(src, out)
+            odd = [] if option.get('free') else strays(src, whole(out))
             secret, why = bool(taken), []
             if out and into and not option.get('free') and not option.get('window'):
-                why = translate.moved(src, out, into) + (list(filter(None, [checks.name_lost(src, out)])) if into == 'ar' else [])
+                why = translate.moved(src, out, into) + (list(filter(None, [checks.name_lost(src, whole(out))])) if into == 'ar' else [])
             elif out and option.get('style') and not option.get('free'):
-                why = shifted(src, out) + (['Keep the greeting'] if option.get('reword') and greeting_lost(src, out) else [])
+                why = shifted(src, out) + (['Keep the greeting'] if option.get('reword') and not mail and greeting_lost(src, out) else [])
+            ends[out] = parts
             meant = checks.changed(src, out, into) + [w for w in why if w.startswith(LOST)] if out and fixed else []
             why = [w for w in why if w not in meant] + (checks.weak(option, src, out) if out and fixed and not into else [])
+            same = bool(option.get('reword')) and not into and nearly_same(src, out)
             if odd:
                 bad, fix = 'foreign words', '\n\nYour last answer had words in another script. Write them in the language of the ' + ('result' if into else 'text') + ': ' + ', '.join(odd)
             elif out and into and not translate.spoken(out, into):
@@ -779,14 +807,16 @@ class Writer:
                 bad, fix = 'added something', '\n\nYour last answer used these, which are not in the text. Write what the text says instead: ' + ', '.join(taken)
             elif meant and option['id'] != 'summary':       # never used: better the writer's own text than one that says something else
                 bad, fix = 'changed the meaning', '\n\nYour last answer changed the meaning. ' + '. '.join(meant + why) + '.'
-            elif why or meant or option.get('reword') and not into and nearly_same(src, out):
-                why, same = meant + why, option.get('reword') and not into and nearly_same(src, out)
+            elif why or meant or same:
+                why = meant + why
                 safe.append((len(why), alike(src, out), len(safe), out))
                 bad, fix = 'not good enough' if why else 'nearly the same', '\n\nYour last answer was not good enough. ' + '. '.join(
-                    why + (['It was nearly the same as the text. Say it in other words and build the sentences differently, with the same facts'] if same else [])) + '.'
+                    why + ([f'It was nearly the same as the text. Do not begin with "{" ".join(re.sub(rf"^{re.escape(checks.called(src))}, ", "", out).split()[:4])}". Build new sentences: another beginning, another order, two sentences joined or one split, with the same facts'] if same else [])) + '.'
             else:
                 safe = [(0, 0, 0, out)]
                 break
+            if option.get('reword') and not into and bad in ('not usable', 'changed the meaning', 'not good enough') and not same and 0 < len(out) < 3000:
+                fix += f'\nCorrect this last answer, and keep what was good in it:\n<last>{out}</last>'
             self.rejected.append((bad, odd or taken or meant or why, out))
             log.info('%s: reply %s, trying again. %s', option['id'], bad, getattr(self.ai, 'used', ''))
         if safe:
@@ -795,6 +825,14 @@ class Writer:
             raise Problem(say('The AI did not return a usable result, so your text was left as it is. Try again.'))
         if option['id'] == 'proofread' and not gaps(src):
             out = re.sub(r'\s*\n\s*', ' ', out)
+        if mail:
+            (hi, who, _, bye), own = ends[out], mailing.split(src)[2]
+            if 0 < len(gaps(own)) < 8 and not gaps(out) and not into:
+                out = self.line_by_line(option, own, context, names) or out
+            arabic = into == 'ar' if into else arabic_share(src) > 0.3
+            return mailing.letter(option['id'], src, (hi, who, translate.marks(out, into) if into else out, bye), arabic, mail, into)
+        if option.get('reword') and not into:
+            out = named(src, out)
         if option.get('lines') and 0 < len(gaps(src)) < 8 and (not gaps(out) if option.get('reword') and not into else len(gaps(out)) != len(gaps(src))):
             out = self.line_by_line(option, src, context, names, into) or out
         out = keep_endings(src, out) if option.get('lines') and option.get('style') else out
@@ -812,6 +850,7 @@ class Writer:
                 raw, cover, questions = prompts.parts(raw)
                 # what is added may name a subject or ask, never bring a fact of its own
                 cover, questions = ([l for l in part if not added(src, l, names) and not strays(src, l) and not prompts.INFLATED.search(l)] for part in (cover, questions))
+            raw = raw if lines else prompts.untitled(src, raw)
             out = prompts.expand(src, raw)
             if not out:
                 hard, soft = ['Give the rewritten message, and use only line numbers that exist'], []
@@ -819,7 +858,7 @@ class Writer:
                 out = tens(src, keep_digits(src, keep_short(src, keep_greeting(src, no_new_sign_off(src, checks.letters(src, out))))))
                 hard, soft = prompts.problems(src, out)
                 latin, size = arabic_share(src) < 0.3, count(src)      # a short clear message may stay as it is, a longer one was meant to be written again
-                if not lines and (size >= 25 and alike(src, out) > (0.8 if latin else 0.9) or size >= 20 and latin and alike(src, out) > 0.95):
+                if not lines and (not latin or not prompts.is_short(src) or prompts.RAMBLING.search(src)) and (size >= 25 and alike(src, out) > (0.8 if latin else 0.9) or size >= 20 and latin and alike(src, out) > 0.95):
                     soft.append('It was nearly the same as the message. Write it again from scratch: what the writer wants to reach first, then what the assistant needs to know, then what to do')
                 if lines and prompts.all_pasted(src, raw):
                     hard.append('The whole message is the writer\'s own, nothing in it is pasted. Rewrite all of it and use no [[line numbers]]')
@@ -847,7 +886,7 @@ class Writer:
             self.rejected.append(('hard' if hard else 'soft', hard + soft, out or raw))
             log.info('prompt: %d problems, trying again', len(hard + soft))
             if not hard:
-                fallback = min(filter(None, (fallback, (bool(own), len(soft), len(' '.join(soft)), out))))
+                fallback = min(filter(None, (fallback, (bool(own), len(soft), len(' '.join(soft)), out if lines else prompts.untitled(src, out, True)))))
             if fallback and len(self.rejected) > 1 and not fallback[0]:      # a small doubt after two tries: the check is probably too strict here
                 return fallback[-1]
             fix = '\n\nYour last answer was not good enough. ' + '. '.join(hard + soft) + '.'

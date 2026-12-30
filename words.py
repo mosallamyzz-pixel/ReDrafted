@@ -5,7 +5,7 @@ import ctypes, re
 
 AR = {
     # the popup
-    'AI prompt': 'طلب للذكاء الاصطناعي', 'for Claude, ChatGPT': 'Claude وChatGPT', 'Proofread': 'تدقيق لغوي', 'Rewrite': 'إعادة صياغة', 'Friendly': 'أسلوب ودّي', 'Professional': 'أسلوب مهني',
+    'AI prompt': 'طلب للذكاء الاصطناعي', 'for Claude, ChatGPT': 'Claude وChatGPT', 'as an email': 'كرسالة بريد', 'Proofread': 'تدقيق لغوي', 'Rewrite': 'إعادة صياغة', 'Friendly': 'أسلوب ودّي', 'Professional': 'أسلوب مهني',
     'Deeper prompt': 'طلب أعمق', 'adds what is missing': 'يضيف ما ينقص', 'Going deeper…': 'جارٍ التعمّق…',
     'Concise': 'اختصار', 'Summary': 'ملخّص', 'Key points': 'النقاط الرئيسية', 'Table': 'جدول', 'Translate': 'ترجمة', 'to English': 'إلى الإنجليزية', 'to Arabic': 'إلى العربية',
     'in English': 'بالإنجليزية', 'in Arabic': 'بالعربية', 'Changed text': 'النص المعدَّل', 'New text': 'نص جديد',

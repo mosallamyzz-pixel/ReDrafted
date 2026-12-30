@@ -6,7 +6,7 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 
 | Key | Option | What it does |
 |---|---|---|
-| 1 | AI prompt | Writes a message to Claude, ChatGPT or another AI again around its goal |
+| 1 | AI prompt | Writes a message to Claude, ChatGPT or another AI again, clearer and in the order things must happen. A short one stays plain sentences; a longer one starts with its goal |
 | Shift+1 | Deeper prompt | The same, and below it what you may not have thought of: points to cover and questions the AI should ask you |
 | 2 | Proofread | Corrects spelling, punctuation and grammar, and changes nothing else |
 | 3 | Rewrite | The same message, said better: it starts with what the reader must do or know |
@@ -23,6 +23,9 @@ Switch on "Answer in English instead" (or Arabic) in the popup, and options 2 to
 From version 1.7 on it tells you when a new version is out, with what changed and an Update button. Nothing is downloaded or installed before you press it.
 
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
+
+## Emails
+In Outlook, Thunderbird, Gmail and other web mail, Rewrite, Friendly and Professional write a whole email: "Dear Nora," or "Hi Nora," on top, and "Best regards," or "Thank you," below. The name comes from your text, and your own name is left to your signature. What is already there is not added again. The subject line and texts under 6 words stay as they are. In a chat your text stays a message.
 
 ## Language
 ReDrafted follows the language of Windows. To switch, use the link **العربية** or **English** at the bottom of the popup, or at the top of the pages for the memory, the keys and the shortcut. It is in the tray menu too. Your selected text and what you typed stay. In Arabic everything is laid out from right to left.
@@ -45,7 +48,9 @@ Every reply is checked, whichever service wrote it. When one fails, the AI is to
 - A "maybe" did not become a fact, "only if" did not become "if", and "before Thursday" did not become "by Thursday".
 - The text stayed in its own Arabic dialect, unless you chose Professional.
 - A translation is really in the other language.
-- Rewrite, Friendly and Professional really changed the wording.
+- Rewrite, Friendly and Professional really changed the wording, also of a short email.
+- The person you write to, short forms such as PR, and a polite request are still there.
+- A short AI prompt was not cut into titled parts, and no part says the same thing twice.
 - In Deeper prompt, your own message passes the same checks as in AI prompt. Suggestions stay under headings of their own, and one with a number you did not give is dropped.
 - In AI prompt and Deeper prompt, pasted errors, emails, tables and code come back word for word.
 
@@ -94,6 +99,8 @@ python tests/test_deeper.py
 python tests/test_goal.py
 python tests/test_rewrites.py
 python tests/test_checks.py
+python tests/test_mail.py
+python tests/test_structure.py
 ```
 
 They run offline and do not touch your keys or your memory.
@@ -104,6 +111,7 @@ They run offline and do not touch your keys or your memory.
 | `app.py` | The program: popup, tray icon, shortcut |
 | `engine.py` | Options, memory, AI services, the three tries |
 | `rewrites.py` | What the AI is told for keys 2 to 0, with examples in both languages |
+| `mail.py` | The greeting and closing of an email |
 | `checks.py` | What a reply may not change, and what each key must do |
 | `prompts.py` | The instruction and checks for AI prompt |
 | `fill.py` | The prompt for your own AI, and reading its answer |

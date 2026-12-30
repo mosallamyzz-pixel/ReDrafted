@@ -143,7 +143,7 @@ class InTheApp(unittest.TestCase):
         a.memory = memory(); a.writer.memory = a.memory
         a.show = lambda view, data, near_pointer=False, quiet=False: (setattr(a, 'view', view), a.shown.append((view, shown(data))))
         a.js = lambda name, *args: a.shown.append((name, *shown(args))); a.size = lambda *x: None; a.tray = lambda *x: None; a.has_key = lambda: True
-        a.writer.run = lambda option, text, app, around, change, into: a.asked.append((option['id'], text, change, into)) or 'x'
+        a.writer.run = lambda option, text, app, around, change, into, mail: a.asked.append((option['id'], text, change, into)) or 'x'
         a.think = lambda ask, then: ask(a.writer)
 
     def pick(self, text, *what): self.a.text = text; self.a.pick(self.a.turn, *what); return self.a.asked[-1]

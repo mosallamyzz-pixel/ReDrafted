@@ -19,9 +19,41 @@ MINE = re.compile(r"\b(?:i|we)\s+(?:will\s+|can\s+|could\s+|must\s+|should\s+|ha
 NOT_AN_ACT = set('need want think guess will have like know hope mean just also dont cant wont didnt could would should must been were then'.split())
 
 
+# ---- found on the first day of 2.1
+# A short form in small letters is only looked for when it is a known one: "frm" is just a typing mistake.
+SHORT = r'pr|po|kpis?|boq|rfq|rfp|nda|sla|vat|cctv|hvac|erp|pos|crm|qr|sku|pdf|grn|loi|mou|sop|mep|(?<!\d )(?<!\d)hr'
+NOT_SHORT = set('AM PM OK ASAP FYI BTW TBH IMO LOL PLS PLZ THX SAR SR KSA USA US UK UAE EU I A NOT ALL NO YES ONLY NEVER MUST DO DONT AND OR THE FOR BUT NOW TODAY STOP HELP NEW TO IN ON IS IT BE WE YOU MY ME ANY BOTH URGENT'.split())
+ASKED = re.compile(r'\b(?:(?:could|can|would|will)\s+(?:you|u)|please|pls|plz|kindly)\b|(?<!\w)(?:ممكن\s+[تن]\w+|لو\s+سمحت\w*|من\s+فضلك\w*|يا\s?ليت)', re.I)
+ASKS_NICELY = re.compile(r'[?؟]|\b(?:could|would|can\s+you|please|kindly|grateful|appreciate)\b|(?<!\w)[وف]?(?:ممكن|لو\s+سمحت\w*|من\s+فضلك\w*|يا\s?ليت|[ان]رجو|رجاء|يرجى|تكرم\w*|تقدر\w*)', re.I)
+# "Nora sent it" is about Nora, "Nora please check" speaks to Nora.
+ABOUT = (r'(?:is|was|has|had|said|sent|told|gave|came|went|took|got|made|paid|wrote|left|brought|bought|cant|can[\'’]t|did(?!\s+(?:you|u)\b)|will(?!\s+(?:you|u)\b)|(?:can|could|would)(?!\s+(?:you|u)\b)|may|might'
+         r'|(?!need\b)\w{2,}ed|(?!thanks|this|yes|as|its)\w{2,}s)\b')
+DAY = re.compile(r'\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b', re.I)
+NOBODY = set("""so and but ok okay yes no hi hello hey dear also thanks please pls kindly then now today tomorrow tonight yesterday first when how what where who why if maybe once again just basically actually really
+    i we you they he she it this that there here anyone someone somebody everybody nobody anybody all guys team everyone both folks sir madam attached below after before until morning well sure sorry which or as""".split())
+CALLED = re.compile(r"\s*(?:(?:(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening))\s+)([A-Za-z][\w'’-]+)\s*(?:[,\n]|\s(?:could|can|would|will)\s+(?:you|u)\b)|([A-Za-z][\w'’-]+(?:\s+and\s+[A-Za-z][\w'’-]+)?)\s*,?\s+(?:could|can|would|will)\s+(?:you|u)\b)", re.I)
+
+
+def count(s):
+    return len(s.split())
+
+
+def called(src):
+    """The person the text speaks to by name, as the writer typed it, or ''."""
+    m = CALLED.match(src)
+    name = (m[1] or m[2]) if m else ''
+    return '' if set(name.lower().split()) - {'and'} & NOBODY or name.lower().startswith('and ') else name
+
+
+def short_lost(src, out):
+    """A short form that became something else: the PR became the purchase order."""
+    big = [] if src.upper() == src else [w for w in re.findall(r'\b[A-Z]{2,5}\b', src) if w not in NOT_SHORT]
+    return next((w for w in big + re.findall(rf'\b(?:{SHORT})\b', src, re.I) if not re.search(rf'\b{w}(?:s|\b)', re.sub(r'(?<=[A-Z])\.', '', out), re.I)), '')
+
+
 def doubt_lost(src, out):
     """The word of doubt the writer used, when nothing of it is left."""
-    a, b = FILLER.sub(' ', src), re.sub(r'\b(?:could|may|can)\s+(?:you|we|i)\b', ' ', out, flags=re.I)
+    a, b = FILLER.sub(' ', src), re.sub(r'\b(?:could|may|can|would)\s+(?:(?:you|we|i)\b|\w+\s+please\b)', ' ', out, flags=re.I)
     word = MAYBE.search(a) or MAYBE_AR.search(fold(a))
     return word[0] if word and not UNSURE.search(b) and not UNSURE_AR.search(fold(b)) else ''
 
@@ -43,6 +75,13 @@ def changed(src, out, into=''):
         stem = re.escape(verb[:max(4, len(verb) - 2)])
         if not into and re.search(rf'\byou\s+(?:\w+\s+){{0,2}}{stem}', b, re.I) and not re.search(rf'\b(?:you|u)\s+(?:\w+\s+){{0,2}}{stem}', a, re.I) and not re.search(rf"\b(?:i|we)(?:['’]\w+)?\s+(?:\w+\s+){{0,2}}{stem}", b, re.I):
             why.append(f'The writer says "I" about themselves ("I {verb}"). It must not become "you"')
+    short = '' if into else short_lost(a, b)
+    if short:
+        why.append(f'"{short.upper()}" became something else. Keep these letters, you do not know what they stand for')
+    for verb in re.findall(r'\bneed(?:s|ed)?\s+(?:(?:it|this|that|them|these)\s+)?to\s+([a-z]{3,})', a, re.I):
+        doing = rf"\b(?:i|we)(?:['’](?:m|re)|\s+am|\s+are)\s+{re.escape(verb.lower().rstrip('e'))}\w?ing\b"
+        if not into and re.search(doing, b, re.I) and not re.search(doing, a, re.I) and not re.search(r'\b(?:so|need\w*)\b', b, re.I):
+            why.append(f'"I need it to {verb}" is not "I am doing it". Keep that it is needed first')
     for sign, same in MONEY.items():
         if re.search(re.escape(sign), b, re.I) and not re.search(same, a, re.I):
             why.append(f'The writer did not name this currency: {sign}')
@@ -117,6 +156,17 @@ def no_empty_heading(out):
     return re.sub(r'\n+[ \t]*\*\*[^*\n]+\*\*:?[ \t]*(?=\s*(?:\n[ \t]*\*\*|$))', '', out.rstrip()).strip()
 
 
+SMALL = set('about after again also because been before could from have into just like maybe need only please really should some that their them then there they think thinking this today tomorrow very want were what when where which will with would your'.split())
+
+
+def half_gone(src, out):
+    """A short text of which one half left no word behind: "can I buy coffee, I could use a break after that meeting" without the break and the meeting."""
+    w, out = re.findall(r"[a-z'’]+", src.lower()), out.lower()
+    if not 12 <= len(w) <= 40 or count(out) > 0.7 * len(w):
+        return False
+    return any(len(part) > 1 and not any(x[:max(4, len(x) - 2)] in out for x in part) for part in ([x for x in h if len(x) > 3 and x not in SMALL] for h in (w[:len(w) // 2], w[len(w) // 2:])))
+
+
 def weak(option, src, out):
     """Where the reply is not what this key is for."""
     oid, why, a, b = option['id'], [], words(src), words(out)
@@ -130,6 +180,17 @@ def weak(option, src, out):
         why.append('It is a copy of the text. Say in one or two sentences what it comes down to, then only what is needed and what is open')
     if oid == 'friendly' and ASKS.search(fold(src)) and not WARM.search(fold(out)):
         why.append('It is not friendlier than the text. Ask instead of ordering ("Could you...?"), and say it the way a kind colleague would')
+    if oid in ('rewrite', 'friendly', 'professional') and ASKED.search(src) and not ASKS_NICELY.search(fold(out)):
+        why.append('The writer asks politely ("' + ASKED.search(src)[0] + '"). It must stay a polite request')
+    if oid in ('rewrite', 'friendly', 'professional'):
+        who = [n for n in re.findall(rf"(?:^|[,.;]\s+|\b(?:and|but|because|that)\s+)([A-Z][a-z'’-]{{2,}})\s+(?={ABOUT})", src) if n.lower() not in NOBODY and not n.lower().startswith(('its', 'it’', "it'")) and n.lower() not in out.lower()]
+        if who:
+            why.append(f'It lost who did it. Keep the name {who[0]}, who is not the reader')
+        if half_gone(src, out):
+            why.append('It is much shorter than the text, so it left something out. Say everything the text says, also the reason and the remark at the end')
+        early = re.search(r'\b(?:these|those|both)\s+(?:days|dates)\b', out, re.I)
+        if early and DAY.search(src) and DAY.search(out) and DAY.search(out).start() > early.start():
+            why.append(f'"{early[0]}" comes before the reader knows which days. Name the days there')
     if oid in ('proofread', 'rewrite', 'friendly', 'professional', 'concise') and len(BULLET.findall(out)) > 1 and not BULLET.search(src):
         why.append('It became a list. Write sentences, as the text does')
     lost = [m[0] for m in STATE.finditer(src) if fold(m[0])[:4].lower() not in fold(out).lower()] if oid == 'table' else []

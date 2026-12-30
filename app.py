@@ -10,6 +10,7 @@ import webview
 import engine
 import fill
 import keyfile
+import mail
 import translate
 import update
 import win
@@ -31,7 +32,7 @@ WIDTH = dict(popup=304, result=480, memory=420, key=420, start=420, update=420, 
 HANDS_OFF = {'mintty.exe', 'putty.exe', 'code.exe', 'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe'}
 # Here "AI prompt" is the one Enter picks. A web chat that is named after its subject only cannot be recognised; key 1 works everywhere.
 AI_APPS = {'claude.exe', 'chatgpt.exe', 'copilot.exe', 'm365copilot.exe', 'perplexity.exe', 'codex.exe'}
-BROWSERS = {'chrome.exe', 'msedge.exe', 'firefox.exe', 'brave.exe', 'opera.exe', 'vivaldi.exe', 'arc.exe'}
+BROWSERS = mail.BROWSERS
 AI_PAGE = re.compile(r'\b(?:Claude|ChatGPT|Gemini|Copilot|Perplexity|DeepSeek|Grok|AI Studio|NotebookLM)\b')
 log = logging.getLogger('rewrite')
 
@@ -124,6 +125,7 @@ class App:
         self.form = self.hwnd = None                     # our window; the hidden one for the shortcut and tray
         self.view, self.turn, self.thinking = '', 0, False    # turn goes up when a popup opens or closes: older answers are dropped
         self.target, self.exe, self.element, self.pattern = None, '', None, None
+        self.mail = None                                 # in an email program: whether the greeting and the closing are missing
         self.text = self.seen = ''                       # the selected text; the same as Windows describes it
         self.page = {}                                   # what the popup was opened with
         self.editable, self.option, self.turns = False, None, []
@@ -222,9 +224,10 @@ class App:
         empty = not self.text.strip()
         if sel and self.editable and not empty and not status and self.varies(sel):
             status = say('Bold, italic or underline in it will be lost.')
-        into, self.ai = translate.other(self.text), is_ai(exe, win.title(hwnd))
+        title = win.title(hwnd)
+        into, self.ai, self.mail = translate.other(self.text), is_ai(exe, title), self.missing(sel) if self.editable and not empty and mail.is_mail(exe, title) else None
         self.page = dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if self.ai else 'rewrite',
-                         options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS])
+                         options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else say('as an email') if o.get('reword') and self.mail and self.mail[0] else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS])
         self.show('popup', self.page, near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
         threading.Thread(target=self.connect, args=(self.writer.ai,), daemon=True).start()
@@ -236,6 +239,16 @@ class App:
             ai.warm()
         except OSError:
             pass                                         # the request itself says so if it cannot connect either
+
+    def missing(self, sel):
+        """What the selected part of an email needs to be whole. Looked at here only, nothing of it is sent."""
+        before = after = field = ''
+        try:
+            field = self.uia.name(self.element) if self.element else ''
+            before, after = self.uia.sides(self.pattern, sel) if sel and self.pattern else ('', '')
+        except OSError as e:
+            log.info('could not read what is before and after the text: %s', e)
+        return mail.missing(self.text, before, after, field)
 
     @staticmethod
     def varies(sel):
@@ -277,6 +290,8 @@ class App:
         self.into = translate.other(self.text) if self.option.get('into') or other and self.option is not WRITE and not self.option.get('prompt') else ''
         doing, into, text, exe, element = self.option, self.into, self.text_in, self.exe, self.element if self.memory.data['around'] else None
 
+        letter = self.mail if doing.get('reword') else None
+
         def ask(writer):
             around = ''
             if element:
@@ -284,7 +299,7 @@ class App:
                     around = self.uia.around(element)
                 except OSError as e:
                     log.info('could not read around the text: %s', e)
-            return writer.run(doing, text, exe, around, change, into)
+            return writer.run(doing, text, exe, around, change, into, letter)
         self.think(ask, self.picked)
 
     def think(self, ask, then):
