@@ -17,7 +17,7 @@ function speak(lang, table) {
     for (const el of document.querySelectorAll('[placeholder], [aria-label]')) for (const a of ['placeholder', 'aria-label']) if (el.hasAttribute(a)) fixed.push([el.getAttribute(a), v => el.setAttribute(a, v)]);
   }
   for (const [s, put] of fixed) put(t(s));
-  for (const b of document.querySelectorAll('.lang')) { b.firstChild.textContent = lang === 'ar' ? 'English' : 'العربية'; b.onclick = () => api().set_language(lang === 'ar' ? 'en' : 'ar'); }
+  for (const b of document.querySelectorAll('.lang')) { b.firstChild.textContent = lang === 'ar' ? 'English' : 'العربية'; b.onclick = () => { flush(); api().set_language(lang === 'ar' ? 'en' : 'ar'); }; }
   for (const el of document.querySelectorAll('input[dir]')) { way(el); el.addEventListener('input', () => way(el)); }
 }
 // What is typed decides the direction, but an empty box has only its hint, and that is in the language of the page.
@@ -43,12 +43,13 @@ function tall(name = view) {
   return high();
 }
 
-// ---- the popup
+// ---- the popup. stay: only the language changed, so what was typed and chosen stays.
 function popup(d) {
-  clearTimeout(slow); busy = false; writing = d.empty; around = d.around; memoryOn = d.memory; options = d.options; into = d.into; swap = false;
-  at = Math.max(0, options.findIndex(o => o.id === d.last));
+  const was = d.stay ? { at, swap, typed: $('ask').value } : { swap: false, typed: '' };
+  clearTimeout(slow); busy = false; writing = d.empty; around = d.around; memoryOn = d.memory; options = d.options; into = d.into; swap = was.swap;
+  at = was.at ?? Math.max(0, options.findIndex(o => o.id === d.last));
   $('popup').classList.remove('busy');
-  $('ask').value = ''; way($('ask')); $('ask').readOnly = false;
+  $('ask').value = was.typed; way($('ask')); $('ask').readOnly = false;
   $('ask').placeholder = t(writing ? 'Say what to write' : 'Or say what to change');
   $('empty').hidden = !writing || !!d.status; $('rows').hidden = writing;
   status(d.status || '', d.bad);
@@ -56,7 +57,7 @@ function popup(d) {
   for (const o of options) o.digit = o.key ? '' : String(++nth % 10);
   $('rows').replaceChildren(...options.map((o, i) => {
     const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small');
-    n.textContent = o.digit || o.key.replace(/^Shift./, '⇧'); b.append(n, o.name, s); b.tabIndex = -1;
+    n.textContent = o.digit || o.key.replace(/^Shift./, '\u200e⇧'); b.append(n, o.name, s); b.tabIndex = -1;
     b.className = 'row' + (i && (o.window !== options[i - 1].window || options[i - 1].id === 'deep') ? ' split' : '');
     b.onclick = () => pick(i); b.onmousemove = () => mark(i);
     return b;
@@ -268,6 +269,7 @@ $('fback').onclick = $('fhand').onclick = () => api().open_memory();
 
 // ---- the memory page
 function memory(d) {
+  const was = d.stay ? { typed: $('addtext').value, top: $('notes').scrollTop } : { typed: '', top: 0 };
   memoryOn = d.on; filled(d.filled);
   $('notes').replaceChildren(...d.notes.map(n => {
     const box = document.createElement('div'), b = document.createElement('b'), own = document.createElement('textarea');
@@ -277,8 +279,8 @@ function memory(d) {
   }));
   document.querySelectorAll('#notes textarea').forEach(grow);
   keeping = d.keep; kept = d.recent; recentRow();
-  $('clear').hidden = !d.recent; $('addtext').value = ''; way($('addtext'));
-  $('notes').scrollTop = d.added ? 1e6 : 0;
+  $('clear').hidden = !d.recent; $('addtext').value = was.typed; way($('addtext'));
+  $('notes').scrollTop = d.added ? 1e6 : was.top;
   memorySwitch();
 }
 let keeping = false, kept = 0;

@@ -105,7 +105,7 @@ class Api:
     def paste_key(self): return keyfile.clean(self._app.clip.text())
     def update(self): self._app.jobs.put((self._app.update, self._app.turn))
     def get_update(self): os.startfile(update.PAGE)
-    def set_language(self, name): self._app.jobs.put((self._app.set_language, str(name)))
+    def set_language(self, name): self._app.jobs.put((self._app.set_language, str(name), self._app.turn))
     def open_start(self): self._app.jobs.put((self._app.open_start,))
     def set_shortcut(self, name): self._app.jobs.put((self._app.set_shortcut, self._app.turn, str(name)))
     def save_key(self, key): self._app.jobs.put((self._app.save_key, self._app.turn, str(key)))
@@ -121,6 +121,7 @@ class App:
         self.view, self.turn, self.thinking = '', 0, False    # turn goes up when a popup opens or closes: older answers are dropped
         self.target, self.exe, self.element, self.pattern = None, '', None, None
         self.text = self.seen = ''                       # the selected text; the same as Windows describes it
+        self.page = {}                                   # what the popup was opened with
         self.editable, self.option, self.turns = False, None, []
         self.beat = self.job = 0
         self.news, self.updating = None, False           # a newer version, as update.read() gives it
@@ -217,8 +218,9 @@ class App:
         if sel and self.editable and not empty and not status and self.varies(sel):
             status = say('Bold, italic or underline in it will be lost.')
         into = translate.other(self.text)
-        self.show('popup', dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
-                                options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS]), near_pointer=True)
+        self.page = dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
+                         options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS])
+        self.show('popup', self.page, near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
         threading.Thread(target=self.connect, args=(self.writer.ai,), daemon=True).start()
 
@@ -303,6 +305,7 @@ class App:
         if refused and self.view != 'key':
             return self.open_key(trouble)
         if trouble:
+            self.page.update(status=trouble, bad=True)
             return self.size(self.view, self.js('failed', trouble))
         then(out)
 
@@ -505,7 +508,8 @@ class App:
         """Give the page its texts. English is what is written in it."""
         self.js('speak', words.lang, words.AR if words.lang == 'ar' else {})
 
-    def set_language(self, name):
+    def set_language(self, name, turn=None):
+        """turn: of the page it was clicked on. The popup and the memory page stay as they are, in the other language."""
         if name not in words.LANGS:
             return
         self.memory.data['lang'] = words.use(name)
@@ -513,7 +517,10 @@ class App:
         log.info('language is now %s', name)
         self.speak()
         self.tray(1)
-        {'start': lambda: self.open_start(first=self.first), 'key': self.open_key}.get(self.view, self.open_main)()
+        if turn not in (None, self.turn) or self.view == 'popup' and self.thinking:
+            return                                       # closed since the click, or a rewrite is running
+        {'start': lambda: self.open_start(first=self.first), 'key': self.open_key, 'memory': lambda: self.open_memory(stay=True),
+         'popup': lambda: self.show('popup', {**self.page, 'stay': True, 'around': self.memory.data['around'], 'memory': self.memory.data['on']})}.get(self.view, self.open_main)()
 
     # ---- the memory page (work thread)
 
@@ -521,10 +528,10 @@ class App:
         """The tray icon, or the Start menu while the app is running."""
         self.open_memory() if self.has_key() else self.open_key()
 
-    def open_memory(self, added=False):
+    def open_memory(self, added=False, stay=False):
         self.turn += 1
         d = self.memory.data
-        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'title': known(n['title']), 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added, filled=self.memory.last if self.memory.before is not None else 0), near_pointer=not self.view)
+        self.show('memory', dict(on=d['on'], keep=d['keep'], notes=[{**n, 'title': known(n['title']), 'hint': HINTS.get(n['id'], '')} for n in d['notes']], recent=len(d['recent']), added=added, stay=stay, filled=self.memory.last if self.memory.before is not None else 0), near_pointer=not self.view)
 
     def switch(self, name, on):
         if name in ('on', 'around', 'keep'):

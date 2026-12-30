@@ -1,6 +1,7 @@
 """Offline tests of the app in Arabic: nothing people see may be left in English, and nothing they or an AI wrote may be touched.
 Run:  python tests/test_words.py"""
 import ast, glob, html.parser, json, os, pickle, re, sys, unittest
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import e, memory
 import app, fill, update, win, words
@@ -161,6 +162,33 @@ class InTheApp(unittest.TestCase):
         self.assertEqual((words.lang, e.Memory(self.a.memory.path).data['lang']), ('ar', 'ar')); self.assertEqual(self.a.shown[-2][:2], ('speak', 'ar')); self.assertEqual((self.a.shown[-1][0], self.a.shown[-1][1]['first']), ('start', True))
         self.assertIn('الذاكرة', [shown(n) for _, n in self.a.items()]); self.assertIn('English', [n for _, n in self.a.items()]); self.assertIn('\u200eCtrl+Space\u200e', shown(self.a.tip()))
         self.a.view = ''; self.a.set_language('en'); self.assertEqual((self.a.shown[-2], self.a.shown[-1][0]), (('speak', 'en', {}), 'memory')); self.a.set_language('klingon'); self.assertEqual(words.lang, 'en')
+
+    def popup(self, text='Send it'):
+        """Open the popup the way the shortcut does, with this text selected."""
+        a = self.a; a.window = mock.Mock(); a.uia = mock.Mock(element=lambda: None, focused=lambda e: (None, False, None)); a.copied = lambda: text; a.connect = lambda ai: None; a.key_trouble = lambda: ''
+        with mock.patch.multiple(app.win, front=lambda: (1, 'x.exe'), released=lambda key: True, title=lambda hwnd: ''): a.open()
+        return a
+
+    def test_the_language_in_the_popup(self):
+        a = self.popup(); turn = a.turn; self.assertNotIn('stay', a.shown[-1][1]); a.switch('around', True); a.set_language('ar', turn)
+        self.assertEqual(a.shown[-2][:2], ('speak', 'ar')); view, d = a.shown[-1]; self.assertEqual((view, a.view, a.turn, a.text), ('popup', 'popup', turn, 'Send it'))
+        self.assertEqual((d['stay'], d['around'], d['empty'], d['into']), (True, True, False, 'ar')); self.assertIn('إعادة صياغة', [o['name'] for o in d['options']])
+        a.set_language('en', turn); self.assertIn('Rewrite', [o['name'] for o in a.shown[-1][1]['options']])
+
+    def test_an_error_stays_in_the_new_language(self):
+        a = self.popup(); a.option = e.BY_ID['rewrite']; a.answered(a.turn, None, say('Something went wrong, so your text was left as it is. Try again.'), False, None, 1); a.set_language('ar', a.turn)
+        d = a.shown[-1][1]; self.assertEqual((d['status'], d['bad']), (words.AR['Something went wrong, so your text was left as it is. Try again.'], True))
+        self.popup(); self.assertFalse(a.shown[-1][1]['bad'])
+
+    def test_no_page_appears_after_closing_it(self):
+        a = self.popup(); turn = a.turn; a.close(); a.set_language('ar', turn); self.assertEqual((words.lang, a.shown[-1][:2], a.view), ('ar', ('speak', 'ar'), ''))
+
+    def test_a_running_rewrite_is_left_alone(self):
+        a = self.popup(); a.thinking = True; a.set_language('ar'); self.assertEqual((a.shown[-1][:2], a.view, a.thinking), (('speak', 'ar'), 'popup', True))
+
+    def test_the_language_on_the_memory_page(self):
+        a = self.a; a.open_memory(); self.assertFalse(a.shown[-1][1]['stay']); a.set_language('ar', a.turn); self.assertEqual((a.shown[-1][0], a.shown[-1][1]['stay']), ('memory', True))
+        for view in ('popup', 'memory', 'key', 'start'): self.assertIn('textlink lang"', re.search(rf'<section id="{view}".*?</section>', read('ui', 'index.html'), re.S)[0], view)
 
     def test_the_memory_page_in_arabic(self):
         words.use('ar'); self.a.open_memory(); d = self.a.shown[-1][1]; self.assertEqual(d['notes'][0]['title'], 'الأسماء'); self.assertEqual(d['notes'][0]['text'], self.a.memory.data['notes'][0]['text'])

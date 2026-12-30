@@ -25,7 +25,7 @@ From version 1.7 on it tells you when a new version is out, with what changed an
 You can also type a request of your own, or type what you want written when nothing is selected. Ctrl+Z undoes a replacement. The new text goes in without bold, italic or underline, and the popup tells you when that matters.
 
 ## Language
-ReDrafted follows the language of Windows. To choose yourself, right-click the tray icon, or use the link at the top of the pages for the keys and the shortcut. In Arabic everything is laid out from right to left.
+ReDrafted follows the language of Windows. To switch, use the link **العربية** or **English** at the bottom of the popup, or at the top of the pages for the memory, the keys and the shortcut. It is in the tray menu too. Your selected text and what you typed stay. In Arabic everything is laid out from right to left.
 
 ## Memory
 ReDrafted writes more like you when it knows your names, your style and who you write to. The AI you already use may know that. On the Memory page, choose **Fill it from your AI**:
