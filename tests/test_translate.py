@@ -113,7 +113,7 @@ class Switch(unittest.TestCase):
     def test_a_rewrite_in_the_other_language(self):
         got, w = run('professional', 'ابغى الملف بكرة', 'Could you please send me the file tomorrow?', into='en')
         self.assertEqual(got, 'Could you please send me the file tomorrow?')
-        self.assertIn('polished business writing', w.ai.systems[0]); self.assertIn('English', w.ai.systems[0])
+        self.assertIn('good business writing', w.ai.systems[0]); self.assertIn('English', w.ai.systems[0])
 
     def test_the_language_is_said_first_and_last(self):
         """Said once among the rules, three of seven rewrites of an Arabic text came back in Arabic."""

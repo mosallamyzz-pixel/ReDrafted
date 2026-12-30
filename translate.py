@@ -3,6 +3,7 @@ import difflib, re
 
 import prompts
 
+DIGITS = {0x660 + d: str(d) for d in range(10)} | {0x66B: '.', 0x66C: ','}
 LINKS = r'(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+\.[\w.]+|\b[a-z]:\\\S+'
 HURRY = r'as soon as possible|\basap\b|\burgent|\bimmediate|\bpromptly|earliest convenience|(?:اسرع|اقرب) وقت|عاجل|فورا'
 FORBIDS = re.compile(r"\b(?:do not|dont|don['’]t|must not|mustn['’]?t|should not|shouldn['’]?t|never|without)\b|(?<!\w)(?:لا|بدون|دون)(?!\w)", re.I)

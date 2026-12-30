@@ -43,6 +43,10 @@ def is_ai(exe, title):
     return exe in AI_APPS or exe in BROWSERS and bool(AI_PAGE.search(title))
 
 
+LETTER = re.compile(r"""^\s*(?:(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening))\s+(?!claude|chatgpt|chat|gemini|copilot|so\b|can\b|i\b|there\b|the\b)\w+(?:\s+\w+)?\s*[,\n]|dear\s|\w+(?:[ ]\w+){0,2}[,،][ \t]*\n|السلام\s+عليكم|عزيز[يت]|مرحبا|الأخ|الاخ|الأستاذ|الاستاذ)
+                    |\n\s*(?:(?:best|kind|warm)\s+)?(?:regards|sincerely|مع\s+(?:التحية|تحيات\w*)|تحياتي)""", re.I | re.X)
+
+
 def start_over():
     """Something is stuck or broken. With the task, ending is enough. Without it, start a fresh copy, but not again and again."""
     tries = int(os.environ.get('REWRITE_TRY', 0)) + 1 if time.time() - BORN < 600 else 1
@@ -123,6 +127,7 @@ class App:
         self.text = self.seen = ''                       # the selected text; the same as Windows describes it
         self.page = {}                                   # what the popup was opened with
         self.editable, self.option, self.turns = False, None, []
+        self.ai = False                                  # the popup was opened in an AI app
         self.beat = self.job = 0
         self.news, self.updating = None, False           # a newer version, as update.read() gives it
         self.first = False                               # the page for the shortcut is the one after the first key
@@ -217,8 +222,8 @@ class App:
         empty = not self.text.strip()
         if sel and self.editable and not empty and not status and self.varies(sel):
             status = say('Bold, italic or underline in it will be lost.')
-        into = translate.other(self.text)
-        self.page = dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if is_ai(exe, win.title(hwnd)) else 'rewrite',
+        into, self.ai = translate.other(self.text), is_ai(exe, win.title(hwnd))
+        self.page = dict(empty=empty, into=into, status=status, bad=bool(status), around=self.memory.data['around'], memory=self.memory.data['on'], keys=self.key_trouble(), last='prompt' if self.ai else 'rewrite',
                          options=[dict(id=o['id'], name=o['name'], hint=(say('to English') if into == 'en' else say('to Arabic')) if o.get('into') else o.get('hint', ''), window=bool(o.get('window')), key=o.get('key', '')) for o in OPTIONS])
         self.show('popup', self.page, near_pointer=True)
         log.info('opened in %s, %d characters%s', exe, len(self.text), '' if self.editable else ', read only')
@@ -261,6 +266,9 @@ class App:
     def pick(self, turn, option, change, other=False):
         if turn != self.turn or self.thinking:
             return
+        if option == 'rewrite' and self.ai and self.editable and not other and not LETTER.search(self.text):
+            log.info('Rewrite in an AI app, so as a prompt')    # what is typed there is for the AI, unless it is a letter
+            option = 'prompt'
         self.option = {'custom': CUSTOM, 'write': WRITE}.get(option) or BY_ID[option]
         if self.option is WRITE:
             self.text_in, change = change, ''

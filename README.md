@@ -6,11 +6,11 @@ Some programs take Ctrl+Space before it reaches ReDrafted. The first page asks y
 
 | Key | Option | What it does |
 |---|---|---|
-| 1 | AI prompt | Makes a message to Claude, ChatGPT or another AI clearer |
+| 1 | AI prompt | Writes a message to Claude, ChatGPT or another AI again around its goal |
 | Shift+1 | Deeper prompt | The same, and below it what you may not have thought of: points to cover and questions the AI should ask you |
-| 2 | Proofread | Corrects mistakes and changes nothing else |
-| 3 | Rewrite | The same message, said better |
-| 4 | Friendly | A warmer tone |
+| 2 | Proofread | Corrects spelling, punctuation and grammar, and changes nothing else |
+| 3 | Rewrite | The same message, said better: it starts with what the reader must do or know |
+| 4 | Friendly | A warmer tone that asks instead of orders |
 | 5 | Professional | Polished business writing |
 | 6 | Concise | As short as it can be |
 | 7 to 9 | Summary, Key points, Table | The result opens in a window |
@@ -37,11 +37,13 @@ ReDrafted writes more like you when it knows your names, your style and who you 
 Only new lines are offered, and your own notes stay as they are. Lines that look private come without a tick. Undo takes the added lines out again, until you edit a note or restart. You can also write everything yourself.
 
 ## What it checks
-A reply is only used when it passes these checks. Otherwise the AI is asked again, and if no reply is safe your text stays as it was.
+Every reply is checked, whichever service wrote it. When one fails, the AI is told what was wrong and asked again, up to three times; the last try goes to another model when there is one. A reply that changed the meaning is never used in place of your text: if no reply kept it, your text stays as it was and the popup says so.
 
 - Numbers of two or more digits, links and email addresses are still there.
 - No names or numbers were added.
 - A "don't", "only", "before" or day was not lost, and no urgency was invented.
+- A "maybe" did not become a fact, "only if" did not become "if", and "before Thursday" did not become "by Thursday".
+- The text stayed in its own Arabic dialect, unless you chose Professional.
 - A translation is really in the other language.
 - Rewrite, Friendly and Professional really changed the wording.
 - In Deeper prompt, your own message passes the same checks as in AI prompt. Suggestions stay under headings of their own, and one with a number you did not give is dropped.
@@ -52,7 +54,7 @@ These checks catch common mistakes, not every one. Read the result before you se
 ## Keys
 It needs your own API key from [Gemini](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys) or [OpenRouter](https://openrouter.ai/settings/keys). Their free plans are enough to start with. Right-click the tray icon and choose Keys to add more than one: when a key is refused or at its limit, the next one takes over within the same rewrite.
 
-- Gemini goes first, then Groq, then OpenRouter. For Arabic Groq goes last, because it tends to turn dialect into formal Arabic.
+- Gemini goes first, then Groq, then OpenRouter. English rewrites go to Groq first, because it is as good there and much faster. For Arabic Groq goes last, because it tends to turn dialect into formal Arabic.
 - On OpenRouter it only asks for free models.
 - Keys are encrypted for your Windows account and stay on your PC.
 
@@ -89,6 +91,9 @@ python tests/test_fill.py
 python tests/test_translate.py
 python tests/test_words.py
 python tests/test_deeper.py
+python tests/test_goal.py
+python tests/test_rewrites.py
+python tests/test_checks.py
 ```
 
 They run offline and do not touch your keys or your memory.
@@ -97,7 +102,9 @@ They run offline and do not touch your keys or your memory.
 | File | What it is |
 |---|---|
 | `app.py` | The program: popup, tray icon, shortcut |
-| `engine.py` | Options, memory, AI services, checks on replies |
+| `engine.py` | Options, memory, AI services, the three tries |
+| `rewrites.py` | What the AI is told for keys 2 to 0, with examples in both languages |
+| `checks.py` | What a reply may not change, and what each key must do |
 | `prompts.py` | The instruction and checks for AI prompt |
 | `fill.py` | The prompt for your own AI, and reading its answer |
 | `keyfile.py` | Saves the keys, encrypted |

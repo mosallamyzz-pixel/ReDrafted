@@ -25,7 +25,7 @@ def memory(recent=(), **more):
 class AI:
     """Scripted replies; remembers what was asked."""
     def __init__(self, *replies): self.replies, self.systems, self.turns = list(replies), [], []
-    def ask(self, system, turns, models=None):
+    def ask(self, system, turns, models=None, think='minimal', avoid=''):
         self.systems.append(system); self.turns.append(turns)
         return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
 
@@ -123,7 +123,7 @@ class Prompts(unittest.TestCase):
     def test_nothing_safe_leaves_the_text_alone(self):
         out, ai = self.ask('clean the folder but dont delete the reports', 'Clean the folder and delete the reports.')
         self.assertIsInstance(out, e.Problem); self.assertEqual(len(ai.systems), 3); self.assertIn('left as it is', str(out))
-        self.assertIn('change as little as possible', ai.systems[2])
+        self.assertIn('stay close to the writer', ai.systems[2])
 
     def test_small_doubt_twice_gives_the_better_one(self):
         out, ai = self.ask('check only the first page', 'Check comprehensively the page.', 'Check the first page.')
@@ -226,8 +226,9 @@ class ReallyRewritten(unittest.TestCase):
 
     def test_nearly_the_same_is_asked_again(self):
         for oid in ('rewrite', 'friendly', 'professional'):
-            out, ai = run(oid, self.MAIL, self.MAIL.replace('primary', 'preliminary'), self.NEW)
-            self.assertEqual((out, len(ai.systems)), (self.NEW, 2)); self.assertIn('nearly the same', ai.systems[1])
+            new = self.NEW.replace('Please review', 'Could you review') if oid == 'friendly' else self.NEW
+            out, ai = run(oid, self.MAIL, self.MAIL.replace('primary', 'preliminary'), new)
+            self.assertEqual((out, len(ai.systems)), (new, 2)); self.assertIn('nearly the same', ai.systems[1])
 
     def test_proofread_may_change_nothing(self):
         self.assertEqual(len(run('proofread', self.MAIL, self.MAIL)[1].systems), 1)
@@ -291,9 +292,6 @@ class ReallyRewritten(unittest.TestCase):
         self.assertEqual(e.keep_endings('hi Omar,\n\nsend me the file.', 'Hi Omar\n\nCould you send me the file'), 'Hi Omar,\n\nCould you send me the file?')
         self.assertEqual(e.keep_endings('send me the file.\nthanks', 'Send me the file\nThanks'), 'Send me the file.\nThanks')
         self.assertEqual(e.keep_endings('one.\ntwo.', 'One and two'), 'One and two')
-
-    def test_facts_are_not_told_to_stay_word_for_word(self):
-        self.assertNotIn('word for word', e.RULES)
 
     def test_prompt_polite_request_may_become_an_instruction(self):
         src = "The app is not working well, it barely changes the sentences. Could you check what's wrong?"

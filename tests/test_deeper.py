@@ -73,8 +73,8 @@ class Deeper(unittest.TestCase):
 
 
 class Beside(unittest.TestCase):
-    def test_ai_prompt_is_as_it_was(self):
-        w = e.Writer(memory(), AI(OWN)); self.assertEqual(w.run(e.BY_ID['prompt'], SRC), OWN); self.assertNotIn('@@', w.ai.systems[0])
+    def test_ai_prompt_adds_no_points_or_questions(self):
+        w = e.Writer(memory(), AI(OWN)); self.assertEqual(w.run(e.BY_ID['prompt'], SRC), OWN); self.assertNotIn('@@COVER', w.ai.systems[0])
 
     def test_every_number_key_does_what_it_did(self):
         """The rows with a key of their own do not count: 1 to 9 and 0 stay where people know them."""

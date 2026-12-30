@@ -5,7 +5,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, tempfile, time, urllib.r
 from engine import HERE, STATE, Problem, log
 from words import known, say
 
-VERSION = '2.0'                                          # the only place it is written; share/build.py reads it here
+VERSION = '2.1'                                          # the only place it is written; share/build.py reads it here
 REPO = 'mosallamyzz-pixel/ReDrafted'
 PAGE = f'https://github.com/{REPO}/releases/latest'
 API, FILES = f'https://api.github.com/repos/{REPO}/releases/latest', f'https://github.com/{REPO}/releases/download/'
